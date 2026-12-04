@@ -11,7 +11,9 @@ Set-Location (Split-Path $PSScriptRoot -Parent)
 $version = (Select-String -Path curzor\__init__.py -Pattern '__version__ = "(.+)"').Matches[0].Groups[1].Value
 Write-Host "Building Curzor $version"
 
-# 1. Virtual environment with the pinned requirements
+# 1. Virtual environment with the hash-locked requirements: pip refuses any wheel whose
+#    SHA-256 is not in requirements-dev.lock, so a swapped package on the index can't get
+#    into an installer that runs as admin. (pip itself comes from the Python install.)
 if (-not (Test-Path .venv)) {
     if ($Python) { & $Python -m venv .venv }
     elseif (Get-Command py -ErrorAction SilentlyContinue) { py -3.12 -m venv .venv }
@@ -19,8 +21,7 @@ if (-not (Test-Path .venv)) {
 }
 $py = ".venv\Scripts\python.exe"
 & $py -c "import sys; assert sys.version_info[:2] == (3, 12), sys.version"
-& $py -m pip install --upgrade pip
-& $py -m pip install -r requirements-dev.txt
+& $py -m pip install --require-hashes --only-binary :all: -r requirements-dev.lock
 if ($LASTEXITCODE) { throw "pip install failed" }
 
 # 2. Tests

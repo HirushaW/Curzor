@@ -29,7 +29,7 @@ Every value (speed, smoothing, pinch thresholds, timings, active region…) is a
 ```powershell
 # Development (Windows, Python 3.12 x64)
 py -3.12 -m venv .venv; .venv\Scripts\activate
-pip install -r requirements-dev.txt
+pip install --require-hashes -r requirements-dev.lock
 python -m pytest            # unit + integration tests
 python -m curzor --dry-run  # track and show gestures without touching the real mouse
 python -m curzor            # the real thing

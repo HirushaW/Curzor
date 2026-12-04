@@ -1,3 +1,5 @@
+# Edit pins here and in requirements.txt, then regenerate the hash lock that builds use:
+#   uv pip compile requirements-dev.txt --universal --python-version 3.12 --generate-hashes --no-header --emit-index-url -o requirements-dev.lock
 -r requirements.txt
 pytest==9.2.0
 pyinstaller==6.22.3
