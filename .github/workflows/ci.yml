@@ -36,13 +36,15 @@ jobs:
         shell: pwsh
         run: |
           $exe = "$env:RUNNER_TEMP\innosetup.exe"
-          $urls = @(
-            "https://files.jrsoftware.org/is/7/innosetup-7.1.1.exe",
-            "https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1.exe"
-          )
+          # Take the Inno Setup 7 installer link from the official download page instead of guessing a URL.
+          $page = Invoke-WebRequest -Uri "https://jrsoftware.org/isdl.php" -UseBasicParsing
+          $links = @($page.Links | ForEach-Object { $_.href } | Where-Object { $_ -match '\.exe($|\?)' })
+          Write-Host "Installer links on isdl.php:"; $links | ForEach-Object { Write-Host "  $_" }
+          $urls = @($links | Where-Object { $_ -match 'innosetup-7[\d.]*\.exe' -or $_ -match '/is\.exe' }) |
+            ForEach-Object { if ($_ -match '^https?://') { $_ } else { [Uri]::new([Uri]"https://jrsoftware.org/", $_).AbsoluteUri } }
           $got = $false
           foreach ($u in $urls) {
-            try { Invoke-WebRequest -Uri $u -OutFile $exe; Write-Host "Downloaded $u"; $got = $true; break }
+            try { Invoke-WebRequest -Uri $u -OutFile $exe -UseBasicParsing; Write-Host "Downloaded $u"; $got = $true; break }
             catch { Write-Host "Not available: $u ($($_.Exception.Message))" }
           }
           if ($got) {
@@ -52,13 +54,13 @@ jobs:
             $p = Start-Process $exe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/SP-","/ALLUSERS" -Wait -PassThru
             if ($p.ExitCode -ne 0) { throw "Inno Setup install failed: $($p.ExitCode)" }
           } else {
-            choco install innosetup --version=7.1.1 -y --no-progress
+            choco search innosetup --exact --all-versions --limit-output | Select-Object -First 5
+            choco install innosetup -y --no-progress
             if ($LASTEXITCODE) { throw "Could not install Inno Setup 7 from any source" }
           }
           $iscc = Get-ChildItem "$env:ProgramFiles\Inno Setup 7\ISCC.exe","${env:ProgramFiles(x86)}\Inno Setup 7\ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $iscc) { throw "ISCC.exe for Inno Setup 7 not found after install" }
           Write-Host "ISCC: $($iscc.FullName)"
-          & $iscc.FullName /? | Select-Object -First 2
       - name: Build (tests, PyInstaller, self-test, installer)
         shell: pwsh
         run: powershell -ExecutionPolicy Bypass -File packaging\build.ps1 -Python python
