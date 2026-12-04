@@ -19,7 +19,7 @@ jobs:
           python-version: "3.12"
       - name: System libraries for mediapipe and Qt (offscreen)
         run: sudo apt-get update && sudo apt-get install -y libegl1 libgles2 libgl1 libxkbcommon0 libfontconfig1
-      - run: python -m pip install --require-hashes --only-binary :all: -r requirements-dev.lock
+      - run: "python -m pip install --require-hashes --only-binary :all: -r requirements-dev.lock"
       - run: python -m pytest -q
         env:
           QT_QPA_PLATFORM: offscreen
