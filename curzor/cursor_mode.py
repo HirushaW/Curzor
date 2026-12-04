@@ -91,6 +91,9 @@ class CursorMode(Mode):
     def status(self) -> str:
         return _LABELS[self.state]
 
+    def busy(self) -> bool:
+        return self.state in (CState.LEFT_PINCH, CState.DRAG, CState.RIGHT_PINCH)
+
     # -------------------------------------------------------------------- update
     def update(self, ctx: FrameContext) -> list[Action]:
         f = ctx.hand

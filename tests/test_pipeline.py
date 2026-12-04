@@ -81,3 +81,41 @@ def test_pipeline_reports_camera_error(monkeypatch):
     p.start()
     p._thread.join(10)
     assert errors == ["no camera"]
+
+
+def test_start_after_timed_out_stop_does_not_revive_old_thread(monkeypatch):
+    pytest.importorskip("mediapipe")
+    import curzor.pipeline as pl
+
+    release = threading.Event()
+    opened = []
+
+    class SlowCamera(FakeCamera):
+        def open(self):
+            opened.append(self)
+            if len(opened) == 1:
+                release.wait(10)  # a very slow first camera open
+
+    monkeypatch.setattr(pl, "Camera", SlowCamera)
+    monkeypatch.setattr(pl.Pipeline, "STOP_TIMEOUT_S", 0.2)
+    engine = Engine(Settings(), RecordingSink(), screen=lambda: Rect(0, 0, 800, 600))
+    errors = []
+    p = pl.Pipeline(Settings(), engine, paths.model_path(), lambda r: None, errors.append)
+    p.start()
+    deadline = time.time() + 5
+    while not opened and time.time() < deadline:
+        time.sleep(0.01)
+    old = p._thread
+    p.stop()  # times out: the old thread is still inside open()
+    assert old.is_alive()
+    p.start()  # must not clear the old run's stop flag
+    assert not p.running and errors  # refused with a message while the old run closes
+    release.set()
+    old.join(5)
+    assert not old.is_alive()  # the old run ended instead of carrying on
+    assert len(opened) == 1
+    errors.clear()
+    p.start()  # once it has closed, starting works again
+    assert p.running
+    p.stop()
+    assert not errors

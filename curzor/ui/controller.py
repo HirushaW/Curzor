@@ -86,6 +86,7 @@ class Controller(QObject):
         self.preview: PreviewWindow | None = None
         self.settings_dialog: SettingsDialog | None = None
         self.calibration: CalibrationDialog | None = None
+        self._paused_before_calibration: bool | None = None
         self._save_timer = QTimer(self)
         self._save_timer.setSingleShot(True)
         self._save_timer.setInterval(800)
@@ -209,13 +210,27 @@ class Controller(QObject):
         self.settings_dialog.activateWindow()
 
     def show_calibration(self) -> None:
-        was_paused = self.engine.paused
-        self.engine.set_paused(True)
-        dlg = CalibrationDialog(self.settings)
-        self.calibration = dlg
-        dlg.finished_region.connect(lambda region: self.apply_settings(apply_region(self.settings, region)))
-        dlg.finished.connect(lambda _r: self.engine.set_paused(was_paused))
-        dlg.show()
+        # One dialog, reused: it can be opened from the tray and from Settings. The cursor is
+        # paused only while hand positions are measured, so Start/Apply stay clickable by hand.
+        if self.calibration is None:
+            dlg = CalibrationDialog(self.settings)
+            dlg.finished_region.connect(lambda region: self.apply_settings(apply_region(self.settings, region)))
+            dlg.sampling_changed.connect(self._calibration_sampling)
+            self.calibration = dlg
+        else:
+            self.calibration.settings = self.settings
+        self.calibration.show()
+        self.calibration.raise_()
+        self.calibration.activateWindow()
+
+    def _calibration_sampling(self, active: bool) -> None:
+        if active:
+            if self._paused_before_calibration is None:
+                self._paused_before_calibration = self.engine.paused
+            self.engine.set_paused(True)
+        elif self._paused_before_calibration is not None:
+            self.engine.set_paused(self._paused_before_calibration)
+            self._paused_before_calibration = None
 
     def show_about(self) -> None:
         QMessageBox.information(

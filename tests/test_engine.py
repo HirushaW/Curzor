@@ -237,12 +237,40 @@ def test_drag_disabled_long_pinch_clicks():
     assert r.of(Click) == [Click(Button.LEFT)] and not r.of(ButtonDown)
 
 
-def test_settings_update_mid_drag_releases():
+def test_ui_only_settings_change_keeps_drag():
     r = Rig()
     r.frames("relaxed", 0.3)
     r.frames("pinch_index", 0.6)
+    assert r.engine.sink.held == {Button.LEFT}
+    mode = r.engine.modes.current
+    r.engine.update_settings(base_settings().with_value("ui", "hud_corner", "top_left"))
+    assert r.engine.sink.held == {Button.LEFT}
+    assert r.engine.modes.current is mode  # gesture state machine untouched
+    acts = r.frames("pinch_index", 0.5)
+    assert not r.of(ButtonUp, acts) and not r.of(ButtonDown, acts)
+    assert r.engine.settings.ui.hud_corner == "top_left"
+
+
+def test_gesture_settings_change_mid_drag_waits_for_drag_to_end():
+    r = Rig()
+    r.frames("relaxed", 0.3)
+    r.frames("pinch_index", 0.6)
+    start = len(r.sink.actions)
     r.engine.update_settings(base_settings(hold_to_drag_ms=400))
-    assert r.sink.actions[-1] == ButtonUp(Button.LEFT)
+    acts = r.frames("pinch_index", 0.5)
+    assert not r.of(ButtonUp, acts) and not r.of(ButtonDown, acts)
+    assert r.engine.settings.gestures.hold_to_drag_ms != 400  # deferred
+    acts = r.frames("relaxed", 0.5)
+    assert r.of(ButtonUp, acts) == [ButtonUp(Button.LEFT)]  # the user's own release
+    assert r.engine.settings.gestures.hold_to_drag_ms == 400  # applied once idle
+    assert r.of(ButtonDown, r.sink.actions[start:]) == []
+    assert r.engine.sink.held == set()
+
+
+def test_gesture_settings_change_while_idle_applies_at_once():
+    r = Rig()
+    r.frames("relaxed", 0.3)
+    r.engine.update_settings(base_settings(hold_to_drag_ms=400))
     assert r.engine.settings.gestures.hold_to_drag_ms == 400
 
 
@@ -342,3 +370,13 @@ def test_fuzz_buttons_always_balanced(seed):
         held = False
     assert not held
     assert mode.state == CState.IDLE
+
+
+def test_deferred_settings_apply_on_shutdown():
+    r = Rig()
+    r.frames("relaxed", 0.3)
+    r.frames("pinch_index", 0.6)
+    r.engine.update_settings(base_settings(hold_to_drag_ms=400))
+    r.engine.shutdown()
+    assert r.engine.sink.held == set()
+    assert r.engine.settings.gestures.hold_to_drag_ms == 400

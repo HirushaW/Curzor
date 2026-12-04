@@ -50,6 +50,10 @@ class Mode(ABC):
         """Short label of what the mode is doing (shown in the HUD)."""
         return ""
 
+    def busy(self) -> bool:
+        """True while a gesture is in progress (a pinch or drag) that a rebuild would cut short."""
+        return False
+
 
 class PausedMode(Mode):
     """Does nothing. The pause gesture and hotkey are handled by the engine, in every mode."""

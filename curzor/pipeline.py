@@ -31,6 +31,8 @@ class FrameReport:
 
 
 class Pipeline:
+    STOP_TIMEOUT_S = 5.0
+
     def __init__(
         self,
         settings: Settings,
@@ -46,6 +48,8 @@ class Pipeline:
         self.on_error = on_error
         self.want_frames = False  # set by the preview window
         self._thread: threading.Thread | None = None
+        self._closing: threading.Thread | None = None  # a run whose stop() timed out
+        # Each run gets its own stop flag, so starting a new run can never un-stop an old one.
         self._stop = threading.Event()
         self._restart = threading.Event()
 
@@ -56,14 +60,23 @@ class Pipeline:
     def start(self) -> None:
         if self.running:
             return
-        self._stop.clear()
-        self._thread = threading.Thread(target=self._run, name="curzor-pipeline", daemon=True)
+        if self._closing is not None:
+            self._closing.join(timeout=self.STOP_TIMEOUT_S)
+            if self._closing.is_alive():
+                self.on_error("The camera is still shutting down. Please try again in a moment.")
+                return
+            self._closing = None
+        self._stop = stop = threading.Event()
+        self._thread = threading.Thread(target=self._run, args=(stop,), name="curzor-pipeline", daemon=True)
         self._thread.start()
 
     def stop(self) -> None:
         self._stop.set()
         if self._thread is not None:
-            self._thread.join(timeout=5)
+            self._thread.join(timeout=self.STOP_TIMEOUT_S)
+            if self._thread.is_alive():
+                log.warning("Processing loop did not stop within %.0f s", self.STOP_TIMEOUT_S)
+                self._closing = self._thread
             self._thread = None
         self.engine.shutdown()
 
@@ -75,17 +88,21 @@ class Pipeline:
         if (old.camera, old.tracking) != (settings.camera, settings.tracking) and self.running:
             self._restart.set()
 
-    def _run(self) -> None:
+    def _run(self, stop: threading.Event) -> None:
         from curzor.tracker import HandTracker  # heavy import, keep it off the UI start-up path
 
-        while not self._stop.is_set():
+        while not stop.is_set():
             self._restart.clear()
             s = self.settings
             camera = Camera(s.camera.index, s.camera.width, s.camera.height, s.camera.fps)
             try:
                 camera.open()
             except CameraError as exc:
-                self.on_error(str(exc))
+                if not stop.is_set():
+                    self.on_error(str(exc))
+                return
+            if stop.is_set():  # stopped while the camera was opening
+                camera.close()
                 return
             try:
                 with HandTracker(
@@ -95,7 +112,7 @@ class Pipeline:
                     min_presence_confidence=s.tracking.min_presence_confidence,
                     min_tracking_confidence=s.tracking.min_tracking_confidence,
                 ) as tracker:
-                    self._loop(camera, tracker)
+                    self._loop(camera, tracker, stop)
             except Exception as exc:  # keep the app alive and tell the user
                 log.exception("Processing loop failed")
                 self.engine.shutdown()
@@ -105,14 +122,14 @@ class Pipeline:
                 camera.close()
                 self.engine.shutdown()
 
-    def _loop(self, camera: Camera, tracker) -> None:
+    def _loop(self, camera: Camera, tracker, stop: threading.Event) -> None:
         import cv2
 
         seq = 0
         fps = 0.0
         last = time.monotonic()
         t0 = last
-        while not self._stop.is_set() and not self._restart.is_set():
+        while not stop.is_set() and not self._restart.is_set():
             if camera.error:
                 raise RuntimeError(camera.error)
             got = camera.latest(seq, timeout=1.0)

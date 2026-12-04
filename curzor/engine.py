@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Callable, Sequence
 
 from curzor.actions import Action, GuardedSink, InputSink
@@ -73,6 +73,7 @@ class Engine:
         self._last_seen: float | None = None
         self._last_label: str | None = None
         self._last_t = 0.0
+        self._pending: Settings | None = None
         self._status = EngineStatus("cursor", "Cursor", "No hand", False, Pose.NONE.value, 0.0, "")
         self._build(settings, initial="paused" if settings.pause.start_paused else "cursor")
 
@@ -92,13 +93,32 @@ class Engine:
 
     # ------------------------------------------------------------------ control
     def update_settings(self, settings: Settings) -> None:
+        """Apply new settings without cutting short a gesture the user is making.
+
+        UI-only changes are just stored. Changes the gesture engine uses rebuild it, but
+        never in the middle of a pinch or drag: dragging a settings slider with Curzor
+        itself must not release the drag. Those wait until the gesture ends.
+        """
         with self._lock:
-            name = self.modes.current_name
-            resume_to = self.modes.resume_to
-            self._send(self.modes.current.exit(self._last_t))
-            self.sink.release_all()
-            self._build(settings, initial=name)
-            self.modes.resume_to = resume_to
+            if replace(settings, ui=self.settings.ui) == self.settings:
+                self.settings = settings
+                if self._pending is not None:
+                    self._pending = settings
+                return
+            if self.modes.current.busy():
+                self._pending = settings
+                log.info("Settings change deferred until the current gesture ends")
+                return
+            self._rebuild(settings)
+
+    def _rebuild(self, settings: Settings) -> None:
+        self._pending = None
+        name = self.modes.current_name
+        resume_to = self.modes.resume_to
+        self._send(self.modes.current.exit(self._last_t))
+        self.sink.release_all()
+        self._build(settings, initial=name)
+        self.modes.resume_to = resume_to
 
     def set_paused(self, paused: bool, t: float | None = None) -> None:
         with self._lock:
@@ -121,6 +141,8 @@ class Engine:
                 self._send(self.modes.current.exit(self._last_t))
             finally:
                 self.sink.release_all()
+                if self._pending is not None:
+                    self._rebuild(self._pending)  # nothing is held now, so apply it
 
     def _toggle(self, t: float) -> None:
         actions = self.modes.toggle_pause(t)
@@ -178,6 +200,9 @@ class Engine:
         self._send(self.modes.current.update(ctx))
         if lost:
             self.sink.release_all()
+
+        if self._pending is not None and not self.modes.current.busy():
+            self._rebuild(self._pending)
 
         mode = self.modes.current
         self._status = EngineStatus(

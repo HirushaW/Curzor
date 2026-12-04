@@ -23,13 +23,14 @@ STEPS = [
 
 class CalibrationDialog(QDialog):
     finished_region = Signal(dict)
+    sampling_changed = Signal(bool)  # True while hand positions are measured (the cursor is paused then)
 
     def __init__(self, settings: Settings) -> None:
         super().__init__()
         self.setWindowTitle("Curzor - calibrate the active region")
         self.settings = settings
         self.text = QLabel("Curzor will map the area your hand comfortably covers onto the whole screen.\n"
-                           "The cursor is paused while you calibrate. Press Start when you are ready.")
+                           "The cursor pauses while your hand positions are measured. Press Start when you are ready.")
         self.text.setWordWrap(True)
         self.text.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.bar = QProgressBar()
@@ -58,6 +59,13 @@ class CalibrationDialog(QDialog):
         self.timer = QTimer(self)
         self.timer.setInterval(50)
         self.timer.timeout.connect(self._tick)
+        self.finished.connect(lambda _r: self._end_sampling())
+
+    def _end_sampling(self) -> None:
+        if self.timer.isActive() or self.step >= 0:
+            self.timer.stop()
+            self.step = -1
+            self.sampling_changed.emit(False)
 
     def start(self) -> None:
         self.samples = {name: [] for _, name in STEPS}
@@ -66,6 +74,7 @@ class CalibrationDialog(QDialog):
         self.start_btn.setEnabled(False)
         self._begin_step(0)
         self.timer.start()
+        self.sampling_changed.emit(True)
 
     def _begin_step(self, i: int) -> None:
         self.step = i
@@ -88,16 +97,14 @@ class CalibrationDialog(QDialog):
             return
         name = STEPS[self.step][1]
         if len(self.samples[name]) < 5:
-            self.timer.stop()
-            self.step = -1
+            self._end_sampling()
             self.start_btn.setEnabled(True)
             self.text.setText("Curzor could not see your hand clearly. Check the camera preview and try again.")
             return
         if self.step + 1 < len(STEPS):
             self._begin_step(self.step + 1)
             return
-        self.timer.stop()
-        self.step = -1
+        self._end_sampling()
         tl = robust_point(self.samples["top_left"])
         br = robust_point(self.samples["bottom_right"])
         self.result = region_from_corners(tl, br)

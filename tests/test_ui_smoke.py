@@ -121,3 +121,27 @@ def test_controller_wires_up_without_starting_camera(app, tmp_path):
     assert c.engine.paused
     c.shutdown()
     assert (tmp_path / "settings.json").exists()  # pending save flushed on shutdown
+
+
+def test_calibration_pauses_only_while_sampling_and_restores_state(app, tmp_path):
+    from curzor import paths
+    from curzor.ui.controller import Controller
+
+    c = Controller(app, Settings(), tmp_path / "settings.json", paths.model_path(), dry_run=True)
+    c.show_calibration()
+    dlg = c.calibration
+    assert not c.engine.paused  # Start must stay clickable by hand
+    c.show_calibration()  # tray and Settings both open it: same dialog, not a second one
+    assert c.calibration is dlg
+    dlg.start()
+    assert c.engine.paused  # paused while the hand positions are measured
+    dlg.step_start -= 10  # sampling window over, no hand seen -> sampling ends
+    dlg._tick()
+    assert not dlg.timer.isActive()
+    assert not c.engine.paused  # restored
+    c.toggle_pause()  # user paused on purpose before sampling
+    dlg.start()
+    dlg.reject()  # cancel mid-sampling
+    assert not dlg.timer.isActive()
+    assert c.engine.paused  # their pause is kept
+    c.shutdown()
