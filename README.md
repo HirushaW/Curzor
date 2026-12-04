@@ -1,12 +1,12 @@
 # CURZOR
 
-**Control your Windows PC with your hand — no mouse, no trackpad, just your webcam.**
+**Control your whole Windows PC with your hands — just your webcam.**
 
 Curzor is a planned offline Windows desktop app. It uses the laptop or PC webcam and on-device hand tracking (Google MediaPipe) to move the cursor with your hand, and gestures to click, right-click, double-click, drag and scroll. No video ever leaves your computer.
 
 ## Status
 
-**Phase 1: research and planning — awaiting review.** No application code yet.
+**Phase 1: research and planning (plan v0.2, full PC control) — awaiting review.** No application code yet.
 
 | Document | What's in it |
 |---|---|
