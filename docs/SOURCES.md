@@ -1,0 +1,73 @@
+# CURZOR — Source verification log
+
+All checks performed live on **4 December 2026**. "Verified" means read directly from the primary source that day, not from memory or a blog.
+
+## Package versions and licences (PyPI JSON API, `https://pypi.org/pypi/<name>/json`)
+
+| Package | Latest version | Released | Licence (from PyPI metadata) | Windows | Status |
+|---|---|---|---|---|---|
+| mediapipe | 1.3.0 | 2026-12-03 | Apache 2.0 | win_amd64, win_arm64 wheels | Verified |
+| opencv-contrib-python | 5.1.0.95 | 2026-11-17 | Apache 2.0 | yes | Verified |
+| opencv-python | 5.1.0.95 | 2026-11-17 | Apache 2.0 | yes | Verified (not used; conflicts with contrib) |
+| numpy | 2.5.5 | 2026-11-15 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0; requires Python ≥ 3.12 | yes | Verified |
+| PySide6 | 6.12.1 | 2026-12-01 | LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only; Python 3.10–3.15 | yes | Verified |
+| pyinstaller | 6.22.3 | 2026-09-12 | GPLv2-or-later with special exception for bundled apps; Python 3.8–3.15 | yes | Verified |
+| pyinstaller-hooks-contrib | 2026.10 | — | — | — | Verified: contains `hook-cv2.py`, **no mediapipe hook** |
+| nuitka | 4.4.1 | 2026-12-01 | AGPL-3.0 | yes | Verified |
+| pynput | 1.8.2 | 2026-05-12 | LGPLv3 | yes | Verified |
+| pyautogui | 0.9.54 | 2023-05-24 | BSD | yes | Verified |
+| pywin32 | 312 | 2026-06-04 | PSF | yes | Verified |
+| pystray | 0.19.5 | 2023-09-17 | LGPLv3 | yes | Verified (not used; Qt tray instead) |
+| onnxruntime | 1.32.0 | 2026-11-13 | MIT | yes | Verified |
+
+mediapipe release history (PyPI): 0.10.31 (2025-12-18) … 0.10.35 (2026-04-27), 1.0.0 (2026-07-27), 1.0.1, 1.1.0, 1.1.1, 1.2.0, 1.2.2, 1.2.3, 1.3.0 (2026-12-03).
+
+## Wheel inspection (mediapipe-1.3.0-py3-none-win_amd64.whl)
+
+- SHA-256 of wheel: `33fc43feb0c4d7d4afbf585493fc6061eb33a202fc2b759d798593f87f44dd93`
+- Contains `mediapipe/tasks/python/vision/hand_landmarker.py` and `gesture_recognizer.py`.
+- Does **not** contain `mediapipe/python/solutions/hands` (legacy API gone).
+- Does **not** bundle any `.task` model file.
+- `HandLandmarkerOptions` defaults in source: `running_mode=IMAGE`, `num_hands=1`, `min_hand_detection_confidence=0.5`, `min_hand_presence_confidence=0.5`, `min_tracking_confidence=0.5`. Methods: `detect`, `detect_for_video`, `detect_async`.
+- Declared dependencies: absl-py, certifi, numpy, sounddevice, flatbuffers, **opencv-contrib-python**, matplotlib.
+
+## Model files (Google Cloud Storage, HTTP 200)
+
+| Model | URL | Size | SHA-256 |
+|---|---|---|---|
+| hand_landmarker.task (float16) | https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task | 7,819,105 bytes | `fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1` |
+| gesture_recognizer.task (float16) | https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/latest/gesture_recognizer.task | 8,373,440 bytes | — |
+
+Note: the URL says `latest`, so the file can change. Curzor will commit the exact file (or pin its hash) at M0.
+
+## Documentation pages read
+
+| Source | Facts used |
+|---|---|
+| [MediaPipe Hand Landmarker overview](https://developers.google.com/edge/mediapipe/solutions/vision/hand_landmarker) | 21 3D landmarks + world landmarks + handedness; IMAGE/VIDEO/LIVE_STREAM; option defaults; Pixel 6 benchmark CPU 17.12 ms / GPU 12.27 ms |
+| [Hand Landmarker Python guide](https://developers.google.com/edge/mediapipe/solutions/vision/hand_landmarker/python) | `from mediapipe.tasks.python import vision`; `detect_async(image, timestamp_ms)` with `result_callback`; busy task ignores new frames |
+| [Gesture Recognizer overview](https://developers.google.com/edge/mediapipe/solutions/vision/gesture_recognizer) | Canned gestures: None, Closed_Fist, Open_Palm, Pointing_Up, Thumb_Down, Thumb_Up, Victory, ILoveYou |
+| [SendInput (Microsoft Learn)](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-sendinput) | Synthesises mouse input; returns events inserted; subject to UIPI, failures not reported |
+| [MOUSEINPUT (Microsoft Learn)](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-mouseinput) | Absolute 0–65,535; VIRTUALDESK 0x4000 maps to whole desktop; WHEEL 0x0800, HWHEEL 0x1000, WHEEL_DELTA 120 |
+| [1€ Filter project page (Casiez)](https://gery.casiez.net/1euro/) | Parameters mincutoff and beta; tuning procedure; citation CHI '12 pp. 2527–2530, DOI 10.1145/2207676.2208639 |
+
+## GitHub reference projects (GitHub search API)
+
+| Repo | Stars | Licence | Last push | Archived |
+|---|---|---|---|---|
+| google-ai-edge/mediapipe | 38,021 | Apache-2.0 | 2026-12-04 | no |
+| google-ai-edge/mediapipe-samples | 2,910 | Apache-2.0 | 2026-12-03 | no |
+| Viral-Doshi/Gesture-Controlled-Virtual-Mouse | 884 | GPL-3.0 | 2023-11-13 | no |
+| google/project-gameface | 631 | Apache-2.0 | 2024-08-30 | **yes** |
+| takeyamayuki/NonMouse | 204 | Apache-2.0 | 2026-08-27 | no |
+
+## Not yet verified (to check in the M0/M1 spike, on Windows)
+
+- Real fps / latency / CPU of mediapipe 1.3.0 on a Windows laptop (Google publishes only Pixel 6 numbers).
+- Whether `LIVE_STREAM` or `VIDEO` mode gives lower latency in practice.
+- GPU delegate availability for mediapipe Python on Windows (assume CPU).
+- Exact PyInstaller recipe for mediapipe 1.x native libraries.
+- Per-Monitor v2 DPI behaviour on a mixed-scaling multi-monitor setup.
+- Gesture thresholds in §4 of the plan (starting values, need tuning).
+- Inno Setup exact version (7.x line is current; pin at M4).
+- One source could not be opened: the HAL record of the 1€ paper (bot protection). The citation is confirmed from the author's own page instead.
