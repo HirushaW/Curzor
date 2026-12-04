@@ -13,7 +13,7 @@
 3. **Cursor control: call the Win32 `SendInput` API directly** (through Python `ctypes`), not `pyautogui`. `SendInput` supports absolute coordinates across all monitors (`MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK`), buttons and wheel. `pyautogui`'s last release is 0.9.54 from May 2023.
 4. **Smoothing: the 1€ (One Euro) filter** (Casiez, Roussel & Vogel, CHI 2012). It removes jitter when the hand is still and keeps lag low when it moves fast. It has only two main parameters to tune.
 5. **The hard part is not tracking, it's gesture design.** The known failure modes of every existing project are false clicks (the "Midas touch" problem), the cursor jumping when you pinch to click, and arm fatigue. The plan addresses each one with a gesture state machine (hysteresis + hold timers), a click-stable anchor point, and a "clutch" gesture.
-6. **Packaging: PyInstaller 6.22.3 in one-folder mode + an installer (Inno Setup).** ⚠ PyInstaller's community hooks (pyinstaller-hooks-contrib 2026.10) have a hook for OpenCV (`cv2`) but **no hook for mediapipe**, so we must collect mediapipe's native library and model files ourselves. This is the #1 item for the first technical spike.
+6. **Packaging: one self-contained `CurzorSetup.exe`** (PyInstaller 6.22.3 one-folder build + Inno Setup 7.1.1), which also installs the Microsoft Visual C++ runtime if it's missing. The user installs nothing beforehand. Details in [INSTALLER.md](INSTALLER.md). ⚠ PyInstaller's community hooks (pyinstaller-hooks-contrib 2026.10) have a hook for OpenCV (`cv2`) but **no hook for mediapipe**, so we must collect mediapipe's native library and model files ourselves. This is the #1 item for the first technical spike.
 7. **Elevated windows limit:** Windows blocks injected input into apps running at a higher integrity level (UIPI). Curzor, run normally, cannot click inside "Run as administrator" windows. This is documented by Microsoft and must be stated to users.
 
 ---
@@ -110,12 +110,13 @@ The detailed gesture map is in [PROJECT_PLAN.md §4](PROJECT_PLAN.md#4-gesture-m
 
 | Tool | Version | Licence | Notes |
 |---|---|---|---|
-| **PyInstaller** | 6.22.3 (Python 3.8–3.15) | GPL-2.0-or-later **with a bootloader exception** that allows distributing bundled apps under any licence | **Chosen.** One-folder mode (faster start-up, fewer antivirus false positives than one-file, easier LGPL compliance for Qt). |
+| **PyInstaller** | 6.22.3 (Python 3.8–3.15) | GPL-2.0-or-later **with a bootloader exception** that allows distributing bundled apps under any licence | **Chosen.** One-folder mode: PyInstaller's docs say one-file is "a little slower to start up" because it unpacks to a temp folder on every launch; one-folder also keeps Qt's LGPL libraries as separate files. |
 | pyinstaller-hooks-contrib | 2026.10 | — | Has `hook-cv2.py`; **no mediapipe hook** → we write our own (`--collect-all mediapipe` + bundled `.task` model). |
 | Nuitka | 4.4.1 | AGPL-3.0 | Alternative compiler; heavier toolchain. Fallback only. |
-| Inno Setup | 7.x (current line) | Inno Setup licence (free) | Creates a normal `Setup.exe` with Start-menu entry and uninstaller. Exact version pinned at M4. |
+| Inno Setup | 7.1.1 (28 Oct 2026) | Inno Setup licence; the site asks commercial users to buy a licence | Creates a normal `Setup.exe` with Start-menu entry and uninstaller. Set `SetupArchitecture=x64` (v7 builds 32-bit installers by default). |
+| VC++ Redistributable | v14 (VS 2017–2026), `https://aka.ms/vc14/vc_redist.x64.exe` | Microsoft redistributable terms | Embedded in Setup, installed silently only if missing or older. |
 
-Offline checklist: bundle `hand_landmarker.task`; make no network calls at run time; ship all DLLs; test on a clean Windows VM with networking disabled.
+Offline checklist: bundle `hand_landmarker.task`; make no network calls at run time; ship all DLLs; test on a clean Windows VM with networking disabled. Full installer plan, prerequisite analysis and release checks: [INSTALLER.md](INSTALLER.md).
 
 ---
 
@@ -140,4 +141,59 @@ Offline checklist: bundle `hand_landmarker.task`; make no network calls at run t
 | UI (tray, settings, preview) | PySide6 | 6.12.1 | LGPL-3.0 / GPL |
 | Mouse output, hotkey, DPI | ctypes → user32 | stdlib | — |
 | Packaging | PyInstaller | 6.22.3 | GPL-2.0+ with bootloader exception |
-| Installer | Inno Setup | 7.x | free |
+| Installer | Inno Setup | 7.1.1 | see licence note above |
+| Runtime | Microsoft VC++ Redistributable x64 | v14 latest | Microsoft |
+
+---
+
+## 11. Advanced features research (added 4 Dec 2026, scope expansion)
+
+The scope now covers full PC control: two hands, per-finger gestures, custom gestures taught through the webcam, air-drawn shapes, system controls, modes, and text input. The redesigned plan is [PROJECT_PLAN.md](PROJECT_PLAN.md) v0.2.
+
+### 11.1 Two hands and handedness
+- The Hand Landmarker tracks several hands (`num_hands`, default 1; set to 2) and returns handedness per hand.
+- Current Gesture Recognizer docs: "Left and Right handedness correspond to the subject's hands, not the viewer. Passing a horizontally mirrored image will invert these outputs."
+- The older MediaPipe Hands docs (archived on GitHub) instead say handedness is determined "assuming the input image is mirrored" and tell apps to swap it otherwise.
+- **Conclusion:** the two official docs disagree, so Curzor calibrates it: "raise your right hand" once per camera, and swaps the labels if needed.
+
+### 11.2 Custom gestures taught through the webcam
+- **Google's route, MediaPipe Model Maker, is not suitable for in-app training.** PyPI shows `mediapipe-model-maker` last released **0.2.1.4 on 22 Apr 2024**, requiring `tensorflow<2.16` and `tensorflow-addons`; TensorFlow 2.15.1 has Windows wheels **only for Python 3.9–3.11**. That conflicts with our Python 3.12 / numpy 2.5 stack and would add a very large TensorFlow runtime to the installer.
+- **Chosen approach:** Curzor's own lightweight classifier on hand landmarks. The user holds a pose for a few seconds (several takes); each frame's 21 landmarks are normalised (wrist at origin, scaled by palm size, rotation-aligned) and stored; recognition is k-nearest-neighbour in numpy with a rejection threshold so unknown poses map to "none". Training is instant (it just stores samples), works offline, and needs no new dependency.
+- The built-in Gesture Recognizer (Closed_Fist, Open_Palm, Pointing_Up, Thumb_Down, Thumb_Up, Victory, ILoveYou) stays an optional extra signal.
+
+### 11.3 Air-drawn shapes ("draw C to open Chrome") and air-writing
+- **$-family recognisers** (University of Washington ACE Lab), all designed to need few templates and no training, distributed under the **New BSD License**:
+  - **$1** — unistroke; Wobbrock, Wilson & Li, UIST '07, pp. 159–168; "only about 100 lines of code".
+  - **$P** — point clouds, so stroke number, order and direction don't matter; Vatavu, Anthony & Wobbrock, ICMI '12, pp. 273–280 (Outstanding Paper Award).
+  - **$Q** — "super-quick" version of $P for low-resource devices, described as "142× faster and slightly more accurate"; MobileHCI '18, Article 23.
+- **Chosen:** $Q (fallback $P), implemented in Python by us from the papers. Users record 3–5 examples of each shape; Curzor ships starter templates (letters, circle, check, arrow, zig-zag).
+- **Pen up/down in the air:** there is no surface, so a stroke needs a clear start/end signal: default "pinch to draw" (thumb + index held = pen down), with "index finger only" as an option.
+- **Air-writing text:** feasible for single letters with per-user templates, but accuracy across a full alphabet is unproven. It is a Phase D spike with a go/no-go threshold (≥ 90 % letter accuracy). An on-screen keyboard is the reliable text path.
+
+### 11.4 Keyboard and text output
+- Keys and shortcuts: `SendInput` keyboard events with virtual-key codes.
+- Text: `KEYEVENTF_UNICODE` (0x0004) sends a Unicode character in `wScan` with `wVk = 0`; it arrives as `VK_PACKET`. This types any character, independent of keyboard layout.
+- On-screen keyboard: Curzor draws its own always-on-top keyboard (hover to highlight, pinch to press), so it works in every mode and can show word suggestions.
+
+### 11.5 System controls
+| Control | Mechanism | Verified detail |
+|---|---|---|
+| Media keys | virtual keys | `VK_MEDIA_PLAY_PAUSE` 0xB3, `VK_MEDIA_NEXT_TRACK` 0xB0, `VK_MEDIA_PREV_TRACK` 0xB1, `VK_MEDIA_STOP` 0xB2 |
+| Volume step / mute | virtual keys | `VK_VOLUME_UP` 0xAF, `VK_VOLUME_DOWN` 0xAE, `VK_VOLUME_MUTE` 0xAD (shows the Windows volume flyout) |
+| Volume exact level | Windows Core Audio via **pycaw** 20260927 (MIT, Python ≥ 3.10) + **comtypes** 1.5.0 (MIT) | Needed for the smooth "knob" gesture |
+| Brightness (laptop panel) | WMI `WmiMonitorBrightnessMethods.WmiSetBrightness(Timeout, Brightness%)`, namespace `root\wmi` | Returns 0 on success |
+| Brightness (external monitor) | Monitor Configuration API, which "use[s] the Display Data Channel Command Interface (DDC/CI)" | Works only on monitors that support DDC/CI |
+| Both, in one library | **screen-brightness-control** 0.27.2 (MIT; Windows 10/11 classifiers) | Depends on `wmi` 1.5.1 (last release 2020) and pywin32; alternatively we call WMI/DDC-CI directly |
+| Launch apps, files, URLs | Windows shell "open" (`os.startfile` / ShellExecute) | Standard |
+| Window management | Standard shortcuts (Alt+Tab, Win+arrows, Win+D, Win+Tab, Win+Ctrl+←/→) via `SendInput` | `VK_LWIN` 0x5B |
+
+### 11.6 Updated stack additions (verified 4 Dec 2026)
+| Purpose | Package | Version | Licence | Phase |
+|---|---|---|---|---|
+| Exact volume | pycaw | 20260927 | MIT | B |
+| COM for pycaw | comtypes | 1.5.0 | MIT | B |
+| Brightness | screen-brightness-control | 0.27.2 | MIT | B |
+| Custom poses | numpy only (own kNN) | — | — | C |
+| Shapes | own $Q/$P implementation | — | from New BSD-licensed reference | C |
+| *Rejected* | mediapipe-model-maker 0.2.1.4 | needs TensorFlow < 2.16 (Python ≤ 3.11) | Apache-2.0 | — |
+| *Optional later* | onnxruntime-directml 1.24.4 (MIT) | GPU path via DirectML if CPU is too slow | MIT | E |
