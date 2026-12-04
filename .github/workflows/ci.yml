@@ -1,0 +1,90 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "claude/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests-linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: System libraries for mediapipe and Qt (offscreen)
+        run: sudo apt-get update && sudo apt-get install -y libegl1 libgles2 libgl1 libxkbcommon0 libfontconfig1
+      - run: "python -m pip install --require-hashes --only-binary :all: -r requirements-dev.lock"
+      - run: python -m pytest -q
+        env:
+          QT_QPA_PLATFORM: offscreen
+
+  windows-build:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          architecture: x64
+      - name: Install Inno Setup 7
+        shell: pwsh
+        run: |
+          $exe = "$env:RUNNER_TEMP\innosetup.exe"
+          # Take the Inno Setup 7 installer link from the official download page instead of guessing a URL.
+          $page = Invoke-WebRequest -Uri "https://jrsoftware.org/isdl.php" -UseBasicParsing
+          $links = @($page.Links | ForEach-Object { $_.href } | Where-Object { $_ -match '\.exe($|\?)' })
+          Write-Host "Installer links on isdl.php:"; $links | ForEach-Object { Write-Host "  $_" }
+          # Pinned stable release (the page also lists previews, which we must not pick up).
+          $urls = @("https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe") +
+            @($links | Where-Object { $_ -match 'innosetup-7\.\d+\.\d+-x64\.exe$' -and $_ -notmatch 'preview|beta' } | Select-Object -Unique)
+          $got = $false
+          foreach ($u in $urls) {
+            try { Invoke-WebRequest -Uri $u -OutFile $exe -UseBasicParsing; Write-Host "Downloaded $u"; $got = $true; break }
+            catch { Write-Host "Not available: $u ($($_.Exception.Message))" }
+          }
+          if ($got) {
+            $sig = Get-AuthenticodeSignature $exe
+            Write-Host "Signature: $($sig.Status) $($sig.SignerCertificate.Subject)"
+            if ($sig.Status -ne "Valid") { throw "Inno Setup installer signature is not valid" }
+            $p = Start-Process $exe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/SP-","/ALLUSERS" -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "Inno Setup install failed: $($p.ExitCode)" }
+          } else {
+            choco search innosetup --exact --all-versions --limit-output | Select-Object -First 5
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE) { throw "Could not install Inno Setup 7 from any source" }
+          }
+          $iscc = Get-ChildItem "$env:ProgramFiles\Inno Setup 7\ISCC.exe","${env:ProgramFiles(x86)}\Inno Setup 7\ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $iscc) { throw "ISCC.exe for Inno Setup 7 not found after install" }
+          Write-Host "ISCC: $($iscc.FullName)"
+      - name: Build (tests, PyInstaller, self-test, installer)
+        shell: pwsh
+        run: powershell -ExecutionPolicy Bypass -File packaging\build.ps1 -Python python
+      - name: Install silently, self-test the installed app, uninstall
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem Output\CurzorSetup-*.exe | Select-Object -First 1).FullName
+          $p = Start-Process $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/LOG=$env:RUNNER_TEMP\setup.log" -Wait -PassThru
+          Get-Content "$env:RUNNER_TEMP\setup.log" | Select-String -Pattern "VC\+\+|vc_redist|Error" | ForEach-Object { $_.Line }
+          if ($p.ExitCode -ne 0) { throw "setup failed: $($p.ExitCode)" }
+          $exe = "$env:ProgramFiles\Curzor\Curzor.exe"
+          if (-not (Test-Path $exe)) { throw "Curzor.exe not installed" }
+          $t = Start-Process $exe -ArgumentList "--self-test","--self-test-out","$env:RUNNER_TEMP\installed-self-test.json" -Wait -PassThru
+          Get-Content "$env:RUNNER_TEMP\installed-self-test.json"
+          if ($t.ExitCode -ne 0) { throw "installed self-test failed" }
+          $u = Start-Process "$env:ProgramFiles\Curzor\unins000.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
+          if ($u.ExitCode -ne 0) { throw "uninstall failed: $($u.ExitCode)" }
+          Start-Sleep -Seconds 3
+          if (Test-Path $exe) { throw "Curzor.exe still present after uninstall" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CurzorSetup
+          path: |
+            Output/CurzorSetup-*.exe
+            build/self-test.json
+          retention-days: 14
