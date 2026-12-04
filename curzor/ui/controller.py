@@ -1,0 +1,258 @@
+"""Ties the app together: tray icon, HUD, windows, hotkey, settings and the pipeline."""
+
+from __future__ import annotations
+
+import logging
+import sys
+from pathlib import Path
+
+from PySide6.QtCore import QObject, QTimer, Signal
+from PySide6.QtGui import QAction, QGuiApplication
+from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
+
+from curzor import __version__
+from curzor.actions import InputSink, RecordingSink
+from curzor.calibration import apply_region
+from curzor.config import Settings, save_settings
+from curzor.cursor.mapper import Rect
+from curzor.engine import Engine
+from curzor.pipeline import FrameReport, Pipeline
+from curzor.ui.calibration_dialog import CalibrationDialog
+from curzor.ui.hud import Hud
+from curzor.ui.icons import make_icon
+from curzor.ui.preview import PreviewWindow
+from curzor.ui.settings_dialog import SettingsDialog
+
+log = logging.getLogger(__name__)
+IS_WINDOWS = sys.platform == "win32"
+HOTKEY_TEXT = "Ctrl+Alt+H"
+
+
+class Bridge(QObject):
+    """Signals emitted from worker threads; Qt delivers them on the UI thread."""
+
+    report = Signal(object)
+    error = Signal(str)
+    hotkey = Signal()
+    mode_changed = Signal(str)
+
+
+class LoggingSink(RecordingSink):
+    """--dry-run: log actions instead of moving the real mouse."""
+
+    def send(self, actions):  # type: ignore[override]
+        for a in actions:
+            if type(a).__name__ != "MoveTo":
+                log.info("dry-run action: %s", a)
+
+
+def qt_virtual_screen() -> Rect:
+    screen = QGuiApplication.primaryScreen()
+    g = screen.virtualGeometry()
+    return Rect(g.x(), g.y(), max(1, g.width()), max(1, g.height()))
+
+
+class Controller(QObject):
+    def __init__(self, app: QApplication, settings: Settings, settings_path: Path, model_path: Path,
+                 dry_run: bool = False) -> None:
+        super().__init__()
+        self.app = app
+        self.settings = settings
+        self.settings_path = settings_path
+        self.bridge = Bridge()
+        self.hotkey_thread = None
+
+        sink: InputSink
+        if IS_WINDOWS:
+            from curzor.platform_win import win32
+
+            screen, cursor_pos, dbl = win32.virtual_screen, win32.cursor_position, win32.double_click_time_ms
+            sink = LoggingSink() if dry_run else win32.SendInputSink(screen)
+        else:
+            screen, cursor_pos, dbl = qt_virtual_screen, None, 500
+            sink = LoggingSink()
+            log.warning("Not on Windows: mouse output is disabled (dry run).")
+
+        self.engine = Engine(settings, sink, screen=screen, cursor_pos=cursor_pos, system_double_click_ms=dbl,
+                             on_mode_change=self.bridge.mode_changed.emit)
+        self.pipeline = Pipeline(settings, self.engine, model_path, on_report=self.bridge.report.emit,
+                                 on_error=self.bridge.error.emit)
+        self.bridge.report.connect(self._on_report)
+        self.bridge.error.connect(self._on_error)
+        self.bridge.hotkey.connect(self.toggle_pause)
+        self.bridge.mode_changed.connect(self._on_mode_changed)
+
+        self.hud = Hud(settings.ui.hud_corner)
+        self.preview: PreviewWindow | None = None
+        self.settings_dialog: SettingsDialog | None = None
+        self.calibration: CalibrationDialog | None = None
+        self._save_timer = QTimer(self)
+        self._save_timer.setSingleShot(True)
+        self._save_timer.setInterval(800)
+        self._save_timer.timeout.connect(self._save)
+
+        self._build_tray()
+        self._start_hotkey()
+        self.app.aboutToQuit.connect(self.shutdown)
+
+    # ------------------------------------------------------------------- set-up
+    def _build_tray(self) -> None:
+        self.tray = QSystemTrayIcon(make_icon("active"), self)
+        menu = QMenu()
+        self.status_action = QAction("Starting...", menu)
+        self.status_action.setEnabled(False)
+        menu.addAction(self.status_action)
+        menu.addSeparator()
+        self.pause_action = QAction(f"Pause ({HOTKEY_TEXT})", menu)
+        self.pause_action.triggered.connect(self.toggle_pause)
+        menu.addAction(self.pause_action)
+        self.camera_action = QAction("Turn camera off", menu)
+        self.camera_action.triggered.connect(self.toggle_camera)
+        menu.addAction(self.camera_action)
+        menu.addSeparator()
+        menu.addAction("Camera preview", self.show_preview)
+        menu.addAction("Settings...", self.show_settings)
+        menu.addAction("Calibrate active region...", self.show_calibration)
+        menu.addSeparator()
+        menu.addAction("About Curzor", self.show_about)
+        menu.addAction("Quit", self.app.quit)
+        self._menu = menu
+        self.tray.setContextMenu(menu)
+        self.tray.setToolTip(f"Curzor {__version__}")
+        self.tray.activated.connect(self._tray_activated)
+        if QSystemTrayIcon.isSystemTrayAvailable():
+            self.tray.show()
+
+    def _start_hotkey(self) -> None:
+        if not IS_WINDOWS:
+            return
+        from curzor.platform_win import win32
+
+        self.hotkey_thread = win32.HotkeyThread(win32.MOD_CONTROL | win32.MOD_ALT, ord("H"), self.bridge.hotkey.emit)
+        self.hotkey_thread.start()
+        if not self.hotkey_thread.registered:
+            self.tray.showMessage("Curzor", f"The {HOTKEY_TEXT} hotkey is used by another app. "
+                                  "Use the tray menu to pause.", QSystemTrayIcon.MessageIcon.Warning)
+
+    def start(self) -> None:
+        if self.settings.ui.show_hud:
+            self.hud.show()
+        self.pipeline.start()
+        if not QSystemTrayIcon.isSystemTrayAvailable():
+            self.show_settings()  # no tray: give the user a window to control the app
+        else:
+            self.tray.showMessage("Curzor is running",
+                                  f"Pinch thumb and index to click. {HOTKEY_TEXT} pauses. "
+                                  "Right-click this icon for settings.", QSystemTrayIcon.MessageIcon.Information, 4000)
+
+    # -------------------------------------------------------------------- slots
+    def _on_report(self, r: FrameReport) -> None:
+        if self.settings.ui.show_hud:
+            self.hud.show_report(r)
+        if self.preview is not None and self.preview.isVisible():
+            self.preview.show_report(r)
+        if self.calibration is not None and self.calibration.isVisible():
+            self.calibration.add_report(r)
+        self.status_action.setText(f"{r.status.mode_title}: {r.status.gesture}  ({r.fps:.0f} fps)")
+
+    def _on_error(self, message: str) -> None:
+        log.error(message)
+        self.tray.setIcon(make_icon("error"))
+        self.camera_action.setText("Turn camera on")
+        self.hud.show_message("Stopped", "Camera problem")
+        QMessageBox.warning(None, "Curzor", message)
+
+    def _on_mode_changed(self, mode: str) -> None:
+        paused = mode == "paused"
+        self.tray.setIcon(make_icon("paused" if paused else "active"))
+        self.pause_action.setText(f"{'Resume' if paused else 'Pause'} ({HOTKEY_TEXT})")
+        self.hud.show_message("Paused" if paused else "Cursor", "Paused" if paused else "Resumed")
+
+    def _tray_activated(self, reason: QSystemTrayIcon.ActivationReason) -> None:
+        if reason == QSystemTrayIcon.ActivationReason.Trigger:
+            self.show_settings()
+
+    # ------------------------------------------------------------------ actions
+    def toggle_pause(self) -> None:
+        self.engine.toggle_pause()
+
+    def toggle_camera(self) -> None:
+        if self.pipeline.running:
+            self.pipeline.stop()
+            self.camera_action.setText("Turn camera on")
+            self.tray.setIcon(make_icon("off"))
+            self.hud.show_message("Off", "Camera off")
+        else:
+            self.camera_action.setText("Turn camera off")
+            self.tray.setIcon(make_icon("paused" if self.engine.paused else "active"))
+            self.pipeline.start()
+
+    def show_preview(self) -> None:
+        if self.preview is None:
+            self.preview = PreviewWindow(self.settings)
+            self.preview.closed.connect(lambda: setattr(self.pipeline, "want_frames", False))
+        self.pipeline.want_frames = True
+        self.preview.settings = self.settings
+        self.preview.show()
+        self.preview.raise_()
+        self.preview.activateWindow()
+
+    def show_settings(self) -> None:
+        if self.settings_dialog is None:
+            self.settings_dialog = SettingsDialog(self.settings)
+            self.settings_dialog.settings_changed.connect(self.apply_settings)
+            self.settings_dialog.calibrate_requested.connect(self.show_calibration)
+        else:
+            self.settings_dialog.set_settings(self.settings)
+        self.settings_dialog.show()
+        self.settings_dialog.raise_()
+        self.settings_dialog.activateWindow()
+
+    def show_calibration(self) -> None:
+        was_paused = self.engine.paused
+        self.engine.set_paused(True)
+        dlg = CalibrationDialog(self.settings)
+        self.calibration = dlg
+        dlg.finished_region.connect(lambda region: self.apply_settings(apply_region(self.settings, region)))
+        dlg.finished.connect(lambda _r: self.engine.set_paused(was_paused))
+        dlg.show()
+
+    def show_about(self) -> None:
+        QMessageBox.information(
+            None, "About Curzor",
+            f"Curzor {__version__}\n\nControl the mouse with hand gestures, fully offline. "
+            "No video leaves this computer.\n\n"
+            "Move: open hand. Click: thumb + index pinch. Drag: hold the pinch. Right click: thumb + middle pinch. "
+            "Scroll: index + middle up, move hand. Clutch: fist. Pause: hold an open, spread hand still, "
+            f"or press {HOTKEY_TEXT}.\n\n"
+            "Windows does not let Curzor control windows that run as administrator.")
+
+    def apply_settings(self, settings: Settings) -> None:
+        self.settings = settings
+        self.pipeline.apply_settings(settings)
+        self.hud.set_corner(settings.ui.hud_corner)
+        self.hud.setVisible(settings.ui.show_hud)
+        if self.preview is not None:
+            self.preview.settings = settings
+        if self.settings_dialog is not None and self.settings_dialog.settings != settings:
+            self.settings_dialog.set_settings(settings)
+        self._save_timer.start()
+
+    def _save(self) -> None:
+        try:
+            save_settings(self.settings, self.settings_path)
+        except OSError:
+            log.exception("Could not save settings")
+
+    def shutdown(self) -> None:
+        log.info("Shutting down")
+        try:
+            self.pipeline.stop()
+        finally:
+            self.engine.shutdown()
+            if self.hotkey_thread is not None:
+                self.hotkey_thread.stop()
+            if self._save_timer.isActive():
+                self._save_timer.stop()
+                self._save()
+            self.tray.hide()

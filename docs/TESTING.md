@@ -1,0 +1,45 @@
+# Testing Curzor
+
+## Automated (runs in CI on every push)
+
+`python -m pytest` — 129 tests on any OS, plus 4 that run only on Windows:
+
+| Area | What is checked |
+|---|---|
+| 1€ filter | Formula, convergence, jitter reduction, lag reduction with beta, bad timestamps |
+| Mapping | Active region, screen corners, multi-monitor negative origins, dead zone, relative mode, clutch |
+| Pinch | Hysteresis (no flicker between thresholds), confirmation frames, guards |
+| Poses | Synthetic hands, and **real MediaPipe 1.3.0 landmarks** from sample photos (victory → scroll pose, pointing → point, curled fingers → fist) |
+| Gestures end-to-end | Move, click, double-click snapping, drag, right click, scroll, clutch, pause/resume, hand lost mid-drag, brief tracking drop-outs, fist and "thumb resting on a curled finger" never click |
+| Safety | 25 random gesture sequences × 400 steps: never a double press, never a click while held, every press released |
+| Settings | Clamping, invalid values, contradictory values repaired, atomic save, corrupt file recovery |
+| Windows input | `INPUT` struct layout (40 bytes on x64), absolute coordinate maths, flags, signed wheel values |
+| Tracker | Real model loads, pinned SHA-256, repeated/backwards timestamps handled |
+| Pipeline | Threaded loop with a fake camera + real tracker; settings restart; camera error path |
+| UI | Every window built offscreen; every setting has an editor; edits apply and repair |
+
+The Windows CI job also: runs the Windows-only tests (real `SendInput` → `GetCursorPos` round trip, hotkey thread, single-instance mutex, screen metrics), builds the PyInstaller app, runs `Curzor.exe --self-test`, compiles `CurzorSetup.exe` with Inno Setup 7, **installs it silently, self-tests the installed copy, and uninstalls it**. The installer is uploaded as a build artifact.
+
+## Not verifiable without a person, a webcam and Windows
+
+These need the hands-on checklist below (plan milestone M5):
+
+- Real webcam capture on Windows (DirectShow), frame rate and CPU use, camera-to-cursor latency.
+- Whether the default thresholds (pinch 0.25/0.35, extension 1.15/1.0, spread 1.0, reach 0.5) feel right with a live hand. They are adjustable in Settings and the preview shows the live pinch values.
+- Mixed-DPI multi-monitor behaviour, and the Visual C++ install path on a truly clean PC (the CI runner already has the runtime).
+- SmartScreen/antivirus reaction to the unsigned installer.
+
+## Hands-on checklist (15 minutes)
+
+1. Install `CurzorSetup-1.0.0.exe`; start Curzor; the tray icon and the HUD (bottom right) appear.
+2. Right-click the tray icon → **Camera preview**: your hand has a skeleton, the dashed box is the active region.
+3. **Calibrate active region…**, then move: the cursor should reach all four screen edges without stretching.
+4. Settings → **Test area**: 20 clicks, 5 double clicks, 5 right clicks, drag the slider, scroll the text. Note any missed or extra clicks.
+5. Make a fist and move: the cursor must stay still. Open your hand: it follows again.
+6. Hold an open, spread hand still for 1.5 s: HUD shows Paused. Repeat to resume. Press Ctrl+Alt+H: pauses/resumes.
+7. Start a drag and pull your hand out of view: the drag must end (button released) within about 0.2 s.
+8. Leave it running with your hands on the keyboard for 5 minutes: count accidental clicks (target ≤ 1).
+9. Note the fps/latency shown in the HUD and CPU use in Task Manager.
+10. Uninstall from Settings → Apps.
+
+Report anything off together with `%APPDATA%\Curzor\curzor.log`.
