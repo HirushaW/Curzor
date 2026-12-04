@@ -40,8 +40,9 @@ jobs:
           $page = Invoke-WebRequest -Uri "https://jrsoftware.org/isdl.php" -UseBasicParsing
           $links = @($page.Links | ForEach-Object { $_.href } | Where-Object { $_ -match '\.exe($|\?)' })
           Write-Host "Installer links on isdl.php:"; $links | ForEach-Object { Write-Host "  $_" }
-          $urls = @($links | Where-Object { $_ -match 'innosetup-7[\d.]*\.exe' -or $_ -match '/is\.exe' }) |
-            ForEach-Object { if ($_ -match '^https?://') { $_ } else { [Uri]::new([Uri]"https://jrsoftware.org/", $_).AbsoluteUri } }
+          # Pinned stable release (the page also lists previews, which we must not pick up).
+          $urls = @("https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe") +
+            @($links | Where-Object { $_ -match 'innosetup-7\.\d+\.\d+-x64\.exe$' -and $_ -notmatch 'preview|beta' } | Select-Object -Unique)
           $got = $false
           foreach ($u in $urls) {
             try { Invoke-WebRequest -Uri $u -OutFile $exe -UseBasicParsing; Write-Host "Downloaded $u"; $got = $true; break }
