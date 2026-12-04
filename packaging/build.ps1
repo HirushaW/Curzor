@@ -64,9 +64,11 @@ Write-Host "Bundling VC++ runtime $vc"
 $candidates = @("$env:ProgramFiles\Inno Setup 7\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 7\ISCC.exe")
 $onPath = Get-Command ISCC.exe -ErrorAction SilentlyContinue
 if ($onPath) { $candidates += $onPath.Source }
-$iscc = $candidates | Where-Object { (Test-Path $_) -and (Get-Item $_).VersionInfo.FileMajorPart -ge 7 } | Select-Object -First 1
+# (ISCC.exe's file-version resource is not a reliable major-version check, so go by the
+# "Inno Setup 7" install folder name.)
+$iscc = $candidates | Where-Object { (Test-Path $_) -and ($_ -match '\\Inno Setup 7\\') } | Select-Object -First 1
 if (-not $iscc) { throw "Inno Setup 7 (ISCC.exe) not found. Install it from https://jrsoftware.org/isdl.php" }
-Write-Host "Using $iscc ($((Get-Item $iscc).VersionInfo.FileVersion))"
+Write-Host "Using $iscc (file version '$((Get-Item $iscc).VersionInfo.FileVersion)')"
 & $iscc "/DAppVersion=$version" "/DVCMajor=$($vc.Major)" "/DVCMinor=$($vc.Minor)" "/DVCBld=$($vc.Build)" packaging\installer.iss
 if ($LASTEXITCODE) { throw "ISCC failed" }
 Get-ChildItem Output\CurzorSetup-*.exe | ForEach-Object { Write-Host "Built $($_.FullName) ($([math]::Round($_.Length / 1MB)) MB)" }
