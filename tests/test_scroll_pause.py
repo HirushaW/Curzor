@@ -112,3 +112,26 @@ def test_pause_disabled_and_progress():
     g = PauseGesture(PauseSettings(hold_ms=1000))
     feed(g, 0.5)
     assert 0.3 < g.progress(0.5) <= 0.6
+
+
+def test_whole_notches_sends_only_multiples_of_120():
+    s = ScrollSettings(dead_zone=0.0, whole_notches=True)
+    c = ScrollController(s)
+    c.start(1.0, 1.0, 0.1, 0.0)
+    events = []
+    for i in range(1, 31):
+        out = c.update(1.05, 0.9, i / 30)  # up 1 hand size, right 0.5
+        if out:
+            events.append(out)
+    assert events
+    for e in events:
+        assert e.vertical % 120 == 0 and e.horizontal % 120 == 0
+    total_v = sum(e.vertical for e in events)
+    assert total_v == 600  # 600 units/s for 1 s = exactly 5 notches, nothing lost
+    assert sum(e.horizontal for e in events) == 240  # 300 units -> 2 notches, 60 kept back
+
+
+def test_whole_notches_negative_direction():
+    s = ScrollSettings(dead_zone=0.0, whole_notches=True)
+    v, h = run_scroll(s, -0.1, 0.1)
+    assert v == -600 and h == -600

@@ -137,6 +137,9 @@ class ScrollSettings:
                                help="How far (in hand sizes) to move before scrolling starts.")
     natural: bool = setting(False, label="Reverse scroll direction")
     horizontal: bool = setting(True, label="Horizontal scrolling")
+    whole_notches: bool = setting(False, label="Scroll in whole wheel notches",
+                                  help="Turn on if an older app or game does not scroll: it then gets "
+                                       "full notches (120 units) only, like a normal mouse wheel.")
 
 
 @dataclass(frozen=True)

@@ -5,7 +5,8 @@ away from it (beyond a dead zone, measured in hand sizes) scrolls at a speed pro
 to the distance; returning to the reference stops. Holding the hand slightly up keeps
 scrolling, which is far less tiring than repeatedly swiping.
 
-Windows wheel units: 120 = one notch. Positive vertical scrolls up (content moves down,
+Windows wheel units: 120 = one notch. By default smaller, smoother deltas are sent; the
+whole_notches setting sends multiples of 120 only, for apps that ignore partial notches. Positive vertical scrolls up (content moves down,
 like rolling the wheel away from you); positive horizontal scrolls right.
 """
 
@@ -14,6 +15,7 @@ from __future__ import annotations
 from curzor.actions import Scroll
 from curzor.config import ScrollSettings
 
+WHEEL_DELTA = 120  # one notch
 UNITS_PER_SECOND = 600.0  # at speed 1.0 and one hand-size past the dead zone (= 5 notches/s)
 
 
@@ -62,7 +64,11 @@ class ScrollController:
         self._acc_v += sign * self._rate(dv) * dt
         if self.s.horizontal:
             self._acc_h += sign * self._rate(dh) * dt
-        v, h = int(self._acc_v), int(self._acc_h)  # truncate toward zero, keep the remainder
+        # Truncate toward zero and keep the remainder. Some older apps ignore deltas below one
+        # notch (they compute delta / 120 per message), so whole_notches sends full notches only.
+        step = WHEEL_DELTA if self.s.whole_notches else 1
+        v = int(round(self._acc_v, 6) / step) * step
+        h = int(round(self._acc_h, 6) / step) * step
         self._acc_v -= v
         self._acc_h -= h
         if v == 0 and h == 0:

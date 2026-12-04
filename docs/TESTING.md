@@ -39,7 +39,10 @@ These need the hands-on checklist below (plan milestone M5):
 6. Hold an open, spread hand still for 1.5 s: HUD shows Paused. Repeat to resume. Press Ctrl+Alt+H: pauses/resumes.
 7. Start a drag and pull your hand out of view: the drag must end (button released) within about 0.2 s.
 8. Leave it running with your hands on the keyboard for 5 minutes: count accidental clicks (target ≤ 1).
-9. Note the fps/latency shown in the HUD and CPU use in Task Manager.
-10. Uninstall from Settings → Apps.
+9. Scroll in an older Win32 app too (for example Notepad on an older Windows build, a game, or an old
+   installer's licence box). If it does not scroll, turn on Settings → **Scroll in whole wheel notches** and try again.
+   Also drag a slider in the Settings window with Curzor itself: the drag must not let go while values change.
+10. Note the fps/latency shown in the HUD and CPU use in Task Manager.
+11. Uninstall from Settings → Apps.
 
 Report anything off together with `%APPDATA%\Curzor\curzor.log`.
