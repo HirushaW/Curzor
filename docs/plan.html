@@ -178,7 +178,7 @@ stateDiagram-v2
 <div>
 <h2>Decide before building</h2>
 <div class="dec">
-<div><h3>1. Stack</h3>Python 3.12, MediaPipe, PySide6, PyInstaller (recommended).</div>
+<div><h3>1. Stack and installer</h3>Python 3.12, MediaPipe, PySide6, one offline CurzorSetup.exe (recommended).</div>
 <div><h3>2. Gestures</h3>Keep the map above, or tell me changes.</div>
 <div><h3>3. Repo and licence</h3>Private for now; MIT or Apache-2.0 if made public.</div>
 <div><h3>4. Test machine</h3>Which Windows laptop and webcam the spike should target.</div>
@@ -189,9 +189,29 @@ stateDiagram-v2
 </div>
 </section>
 
-<section class="band" style="padding-top:0">
+<section class="band" style="background:var(--zone)">
+<div class="wrap grid2">
+<div>
+<h2>One installer, nothing to install first</h2>
+<p style="margin-top:0">Users get a single <span class="mono">CurzorSetup.exe</span> that works with no internet. It contains the app, its own Python runtime and libraries, the hand model and Microsoft's Visual C++ runtime. Windows asks for administrator permission once.</p>
+<ol class="find">
+<li>Setup checks the registry for the Visual C++ runtime and runs <span class="mono">vc_redist.x64.exe /install /quiet /norestart</span> only if it's missing or older.</li>
+<li>Installs Curzor to Program Files, adds Start menu, optional desktop shortcut and start with Windows.</li>
+<li>First launch checks the camera, then runs calibration.</li>
+</ol>
+</div>
+<div class="panel">
+<h3>Why the runtime is included</h3>
+<p style="margin-top:0">We inspected the Windows packages: mediapipe and OpenCV need no runtime, Qt brings its own copy, but numpy needs <span class="mono">vcruntime140</span>. Microsoft recommends installing the official Redistributable rather than relying on copies in the app folder, so Setup does both.</p>
+<h3>Built with</h3>
+<p style="margin:0">PyInstaller 6.22.3 one-folder build (one-file starts slower), then Inno Setup 7.1.1 with <span class="mono">SetupArchitecture=x64</span>. Tested on clean Windows 10 and 11 machines with networking off, with and without the runtime.</p>
+</div>
+</div>
+</section>
+
+<section class="band" style="padding-top:32px">
 <div class="wrap">
-<footer>Full documents: RESEARCH.md, PROJECT_PLAN.md and SOURCES.md (every version, licence and doc fact with its source). Key sources: <a href="https://developers.google.com/edge/mediapipe/solutions/vision/hand_landmarker">MediaPipe Hand Landmarker</a> · <a href="https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-sendinput">SendInput</a> · <a href="https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-mouseinput">MOUSEINPUT</a> · <a href="https://gery.casiez.net/1euro/">1€ filter</a> · <a href="https://pypi.org/project/mediapipe/">mediapipe on PyPI</a> · <a href="https://pypi.org/project/pyinstaller/">PyInstaller on PyPI</a></footer>
+<footer>Full documents: RESEARCH.md, PROJECT_PLAN.md, INSTALLER.md and SOURCES.md (every version, licence and doc fact with its source). Key sources: <a href="https://developers.google.com/edge/mediapipe/solutions/vision/hand_landmarker">MediaPipe Hand Landmarker</a> · <a href="https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-sendinput">SendInput</a> · <a href="https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-mouseinput">MOUSEINPUT</a> · <a href="https://gery.casiez.net/1euro/">1€ filter</a> · <a href="https://pypi.org/project/mediapipe/">mediapipe on PyPI</a> · <a href="https://pypi.org/project/pyinstaller/">PyInstaller on PyPI</a></footer>
 </div>
 </section>
 
@@ -217,12 +237,12 @@ const R=[
 ["Packaging mediapipe","hi","High","Solve first in M0 spike"],
 ["mediapipe API churn","md","Medium","Pin 1.3.0 behind a tracker wrapper"],
 ["Lighting, backgrounds","md","Medium","Confidence shown in calibration, guidance"],
-["Antivirus, SmartScreen","md","Medium","One-folder build, installer, signing later"],
+["Antivirus, SmartScreen","md","Medium","Installer, Defender scan, signing before public release"],["Missing VC++ runtime","md","Medium","Setup embeds it, installs only if missing"],
 ["Admin windows (UIPI)","lo","Known limit","Document; signed uiAccess build later"]];
 document.getElementById('risk').innerHTML=R.map(r=>`<tr><td class="k" data-l="Risk">${esc(r[0])}</td><td data-l="Level"><span class="lvl ${r[1]}">${esc(r[2])}</span></td><td data-l="Mitigation">${esc(r[3])}</td></tr>`).join('');
 const M=[["M0 Feasibility spike","Offline build proven, fps measured",0,.5,"2–3 days"],["M1 Cursor movement","Smooth, multi-monitor",.5,1.5,"1 week"],["M2 Gestures","95% success, rare false clicks",1.5,3,"1–1.5 wk"],["M3 App and UI","Tray, settings, calibration",3,4,"1 week"],["M4 Packaging","Installer, clean offline VM",4,4.7,"3–4 days"],["M5 Test and tune","Targets met",4.7,5.7,"1 week"],["M6 Release v1.0","Your sign-off",5.7,6,"1–2 days"]];
 document.getElementById('ms').innerHTML=M.map(m=>`<div class="mrow"><div class="lab">${esc(m[0])}<span>${esc(m[1])}</span></div><div class="bar"><i style="left:${m[2]/6*100}%;width:${(m[3]-m[2])/6*100}%"></i></div><div class="est">${esc(m[4])}</div></div>`).join('');
-const S=[["Language","CPython","3.12","PSF"],["Hand tracking","mediapipe","1.3.0","Apache-2.0"],["Camera","opencv-contrib-python","5.1.0.95","Apache-2.0"],["Maths","numpy","2.5.5","BSD-3 and others"],["UI","PySide6","6.12.1","LGPL-3.0"],["Mouse output","ctypes + user32","stdlib","PSF"],["Packaging","PyInstaller","6.22.3","GPL-2.0+ w/ exception"],["Installer","Inno Setup","7.x","Free"]];
+const S=[["Language","CPython","3.12","PSF"],["Hand tracking","mediapipe","1.3.0","Apache-2.0"],["Camera","opencv-contrib-python","5.1.0.95","Apache-2.0"],["Maths","numpy","2.5.5","BSD-3 and others"],["UI","PySide6","6.12.1","LGPL-3.0"],["Mouse output","ctypes + user32","stdlib","PSF"],["Packaging","PyInstaller","6.22.3","GPL-2.0+ w/ exception"],["Installer","Inno Setup","7.1.1","Licence for commercial use"],["Runtime","VC++ Redistributable x64","v14","Microsoft"]];
 document.getElementById('stack').innerHTML=S.map(r=>`<tr><td class="k" data-l="Part">${esc(r[0])}</td><td data-l="Package">${esc(r[1])}</td><td data-l="Version" class="mono">${esc(r[2])}</td><td data-l="Licence">${esc(r[3])}</td></tr>`).join('');
 const dark=document.documentElement.dataset.theme==='dark'||(!document.documentElement.dataset.theme&&matchMedia('(prefers-color-scheme: dark)').matches);
 if(window.mermaid){mermaid.initialize({startOnLoad:true,theme:dark?'dark':'neutral',securityLevel:'strict'});}

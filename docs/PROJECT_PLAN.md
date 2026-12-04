@@ -15,7 +15,7 @@
 - Clutch (freeze cursor to reposition hand) and pause/resume.
 - Tray app with settings, sensitivity/smoothing sliders, live camera preview with landmarks, and a 30-second calibration.
 - Left- or right-hand use.
-- One-click Windows installer; works with networking disabled.
+- One self-contained Windows installer (`CurzorSetup.exe`): bundles Python, MediaPipe, the model and the Visual C++ runtime, so the user installs nothing first; works with networking disabled. See [INSTALLER.md](INSTALLER.md).
 
 **Out of scope for v1.0** (candidates for v1.x): two-hand gestures, custom user-trained gestures, keyboard shortcuts by gesture (Alt-Tab, media keys), on-screen keyboard, macOS/Linux, controlling elevated (admin) windows.
 
@@ -147,7 +147,7 @@ Durations are estimates for one developer working with Claude; they will be revi
 | **M1 — Cursor movement** | Capture/process threads, anchor point, active region, 1€ filter, multi-monitor DPI-aware `SendInput` | Smooth cursor on 1 and 2 monitors; jitter < 2 px when still; latency measured | 1 week |
 | **M2 — Gestures** | Feature extractor + state machine: click, double click, right click, drag, scroll, clutch, pause, hotkey | Each gesture ≥ 95 % success and < 1 false click per 5 min of normal movement in a scripted test | 1–1.5 weeks |
 | **M3 — App and UI** | PySide6 tray app, settings, preview overlay, calibration wizard, config file, left-hand mode | A new user can run it from source, calibrate and use it without reading docs | 1 week |
-| **M4 — Packaging** | PyInstaller spec, mediapipe hook, Inno Setup installer, licences bundled | Clean Windows 10 and 11 VM with network disabled: install, run, uninstall all work | 3–4 days |
+| **M4 — Packaging** | PyInstaller spec, mediapipe collection, Inno Setup 7.1.1 installer with embedded VC++ runtime, licences bundled | Clean Windows 10 and 11 VMs with network disabled, with and without the VC++ runtime: install, run, upgrade, uninstall all work | 3–4 days |
 | **M5 — Test and tune** | Unit tests (features, filter, state machine on recorded landmark sequences), user trials in different lighting | Targets in §7 met; known-issues list written | 1 week |
 | **M6 — Release v1.0** | GitHub release with Setup.exe, README, user guide | You sign off | 1–2 days |
 
@@ -164,7 +164,8 @@ Durations are estimates for one developer working with Claude; they will be revi
 | mediapipe API changes (8 releases since July 2026; legacy API removed) | Medium | High | Pin `mediapipe==1.3.0`, wrap it behind `tracker.py`, upgrade deliberately |
 | PyInstaller has no mediapipe hook | High | Medium | Solve in M0; custom hook / `--collect-all mediapipe`; test packaged build early |
 | Can't control elevated (admin) windows — UIPI | Certain | Low–Medium | Document it; v1.x option: signed build with `uiAccess` installed in Program Files |
-| Antivirus / SmartScreen flags unsigned exe | Medium | Medium | One-folder build, installer, consider code signing before public release |
+| Antivirus / SmartScreen flags unsigned exe | Medium | Medium | Installer, Defender scan per release, code signing before public release |
+| Missing Visual C++ runtime on user PCs | Medium | High | Setup embeds the official Redistributable and installs it only if missing/older; app-local DLLs as fallback |
 | Camera busy (Teams/Zoom) or blocked by privacy setting | Medium | Medium | Detect failure, clear message with the exact Windows setting to change |
 | Mixed-DPI multi-monitor mapping errors | Medium | Medium | Per-Monitor v2 DPI awareness; test on a 100 % + 150 % setup in M1 |
 | Licence contamination from GPL examples | Low | High | Don't copy GPL code (e.g. Gesture-Controlled-Virtual-Mouse); our stack is Apache/MIT/BSD/LGPL |
@@ -186,5 +187,6 @@ Durations are estimates for one developer working with Claude; they will be revi
 
 1. **Language/stack:** Python 3.12 + MediaPipe + PySide6 + PyInstaller (recommended), as in RESEARCH.md §10.
 2. **Gesture map:** §4 as proposed, or changes you want.
-3. **Repo visibility and licence** for Curzor itself (suggest: private now, MIT or Apache-2.0 if made public).
-4. **Test hardware:** which Windows laptop/webcam you'll test on (affects M0 numbers).
+3. **Installer approach:** one self-contained `CurzorSetup.exe` that also installs the VC++ runtime if missing (recommended, [INSTALLER.md](INSTALLER.md)).
+4. **Repo visibility and licence** for Curzor itself (suggest: private now, MIT or Apache-2.0 if made public).
+5. **Test hardware:** which Windows laptop/webcam you'll test on (affects M0 numbers).

@@ -13,7 +13,7 @@
 3. **Cursor control: call the Win32 `SendInput` API directly** (through Python `ctypes`), not `pyautogui`. `SendInput` supports absolute coordinates across all monitors (`MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK`), buttons and wheel. `pyautogui`'s last release is 0.9.54 from May 2023.
 4. **Smoothing: the 1€ (One Euro) filter** (Casiez, Roussel & Vogel, CHI 2012). It removes jitter when the hand is still and keeps lag low when it moves fast. It has only two main parameters to tune.
 5. **The hard part is not tracking, it's gesture design.** The known failure modes of every existing project are false clicks (the "Midas touch" problem), the cursor jumping when you pinch to click, and arm fatigue. The plan addresses each one with a gesture state machine (hysteresis + hold timers), a click-stable anchor point, and a "clutch" gesture.
-6. **Packaging: PyInstaller 6.22.3 in one-folder mode + an installer (Inno Setup).** ⚠ PyInstaller's community hooks (pyinstaller-hooks-contrib 2026.10) have a hook for OpenCV (`cv2`) but **no hook for mediapipe**, so we must collect mediapipe's native library and model files ourselves. This is the #1 item for the first technical spike.
+6. **Packaging: one self-contained `CurzorSetup.exe`** (PyInstaller 6.22.3 one-folder build + Inno Setup 7.1.1), which also installs the Microsoft Visual C++ runtime if it's missing. The user installs nothing beforehand. Details in [INSTALLER.md](INSTALLER.md). ⚠ PyInstaller's community hooks (pyinstaller-hooks-contrib 2026.10) have a hook for OpenCV (`cv2`) but **no hook for mediapipe**, so we must collect mediapipe's native library and model files ourselves. This is the #1 item for the first technical spike.
 7. **Elevated windows limit:** Windows blocks injected input into apps running at a higher integrity level (UIPI). Curzor, run normally, cannot click inside "Run as administrator" windows. This is documented by Microsoft and must be stated to users.
 
 ---
@@ -110,12 +110,13 @@ The detailed gesture map is in [PROJECT_PLAN.md §4](PROJECT_PLAN.md#4-gesture-m
 
 | Tool | Version | Licence | Notes |
 |---|---|---|---|
-| **PyInstaller** | 6.22.3 (Python 3.8–3.15) | GPL-2.0-or-later **with a bootloader exception** that allows distributing bundled apps under any licence | **Chosen.** One-folder mode (faster start-up, fewer antivirus false positives than one-file, easier LGPL compliance for Qt). |
+| **PyInstaller** | 6.22.3 (Python 3.8–3.15) | GPL-2.0-or-later **with a bootloader exception** that allows distributing bundled apps under any licence | **Chosen.** One-folder mode: PyInstaller's docs say one-file is "a little slower to start up" because it unpacks to a temp folder on every launch; one-folder also keeps Qt's LGPL libraries as separate files. |
 | pyinstaller-hooks-contrib | 2026.10 | — | Has `hook-cv2.py`; **no mediapipe hook** → we write our own (`--collect-all mediapipe` + bundled `.task` model). |
 | Nuitka | 4.4.1 | AGPL-3.0 | Alternative compiler; heavier toolchain. Fallback only. |
-| Inno Setup | 7.x (current line) | Inno Setup licence (free) | Creates a normal `Setup.exe` with Start-menu entry and uninstaller. Exact version pinned at M4. |
+| Inno Setup | 7.1.1 (28 Oct 2026) | Inno Setup licence; the site asks commercial users to buy a licence | Creates a normal `Setup.exe` with Start-menu entry and uninstaller. Set `SetupArchitecture=x64` (v7 builds 32-bit installers by default). |
+| VC++ Redistributable | v14 (VS 2017–2026), `https://aka.ms/vc14/vc_redist.x64.exe` | Microsoft redistributable terms | Embedded in Setup, installed silently only if missing or older. |
 
-Offline checklist: bundle `hand_landmarker.task`; make no network calls at run time; ship all DLLs; test on a clean Windows VM with networking disabled.
+Offline checklist: bundle `hand_landmarker.task`; make no network calls at run time; ship all DLLs; test on a clean Windows VM with networking disabled. Full installer plan, prerequisite analysis and release checks: [INSTALLER.md](INSTALLER.md).
 
 ---
 
@@ -140,4 +141,5 @@ Offline checklist: bundle `hand_landmarker.task`; make no network calls at run t
 | UI (tray, settings, preview) | PySide6 | 6.12.1 | LGPL-3.0 / GPL |
 | Mouse output, hotkey, DPI | ctypes → user32 | stdlib | — |
 | Packaging | PyInstaller | 6.22.3 | GPL-2.0+ with bootloader exception |
-| Installer | Inno Setup | 7.x | free |
+| Installer | Inno Setup | 7.1.1 | see licence note above |
+| Runtime | Microsoft VC++ Redistributable x64 | v14 latest | Microsoft |
