@@ -1,0 +1,455 @@
+diff --git a/curzor/cursor_mode.py b/curzor/cursor_mode.py
+index 2bc1534..0f5632e 100644
+--- a/curzor/cursor_mode.py
++++ b/curzor/cursor_mode.py
+@@ -91,6 +91,9 @@ class CursorMode(Mode):
+     def status(self) -> str:
+         return _LABELS[self.state]
+ 
++    def busy(self) -> bool:
++        return self.state in (CState.LEFT_PINCH, CState.DRAG, CState.RIGHT_PINCH)
++
+     # -------------------------------------------------------------------- update
+     def update(self, ctx: FrameContext) -> list[Action]:
+         f = ctx.hand
+diff --git a/curzor/engine.py b/curzor/engine.py
+index ed9a14e..dfaf231 100644
+--- a/curzor/engine.py
++++ b/curzor/engine.py
+@@ -9,7 +9,7 @@ from __future__ import annotations
+ 
+ import logging
+ import threading
+-from dataclasses import dataclass
++from dataclasses import dataclass, replace
+ from typing import Callable, Sequence
+ 
+ from curzor.actions import Action, GuardedSink, InputSink
+@@ -73,6 +73,7 @@ class Engine:
+         self._last_seen: float | None = None
+         self._last_label: str | None = None
+         self._last_t = 0.0
++        self._pending: Settings | None = None
+         self._status = EngineStatus("cursor", "Cursor", "No hand", False, Pose.NONE.value, 0.0, "")
+         self._build(settings, initial="paused" if settings.pause.start_paused else "cursor")
+ 
+@@ -92,13 +93,32 @@ class Engine:
+ 
+     # ------------------------------------------------------------------ control
+     def update_settings(self, settings: Settings) -> None:
++        """Apply new settings without cutting short a gesture the user is making.
++
++        UI-only changes are just stored. Changes the gesture engine uses rebuild it, but
++        never in the middle of a pinch or drag: dragging a settings slider with Curzor
++        itself must not release the drag. Those wait until the gesture ends.
++        """
+         with self._lock:
+-            name = self.modes.current_name
+-            resume_to = self.modes.resume_to
+-            self._send(self.modes.current.exit(self._last_t))
+-            self.sink.release_all()
+-            self._build(settings, initial=name)
+-            self.modes.resume_to = resume_to
++            if replace(settings, ui=self.settings.ui) == self.settings:
++                self.settings = settings
++                if self._pending is not None:
++                    self._pending = settings
++                return
++            if self.modes.current.busy():
++                self._pending = settings
++                log.info("Settings change deferred until the current gesture ends")
++                return
++            self._rebuild(settings)
++
++    def _rebuild(self, settings: Settings) -> None:
++        self._pending = None
++        name = self.modes.current_name
++        resume_to = self.modes.resume_to
++        self._send(self.modes.current.exit(self._last_t))
++        self.sink.release_all()
++        self._build(settings, initial=name)
++        self.modes.resume_to = resume_to
+ 
+     def set_paused(self, paused: bool, t: float | None = None) -> None:
+         with self._lock:
+@@ -121,6 +141,8 @@ class Engine:
+                 self._send(self.modes.current.exit(self._last_t))
+             finally:
+                 self.sink.release_all()
++                if self._pending is not None:
++                    self._rebuild(self._pending)  # nothing is held now, so apply it
+ 
+     def _toggle(self, t: float) -> None:
+         actions = self.modes.toggle_pause(t)
+@@ -179,6 +201,9 @@ class Engine:
+         if lost:
+             self.sink.release_all()
+ 
++        if self._pending is not None and not self.modes.current.busy():
++            self._rebuild(self._pending)
++
+         mode = self.modes.current
+         self._status = EngineStatus(
+             mode=mode.name,
+diff --git a/curzor/modes.py b/curzor/modes.py
+index 1bf6903..30c85dc 100644
+--- a/curzor/modes.py
++++ b/curzor/modes.py
+@@ -50,6 +50,10 @@ class Mode(ABC):
+         """Short label of what the mode is doing (shown in the HUD)."""
+         return ""
+ 
++    def busy(self) -> bool:
++        """True while a gesture is in progress (a pinch or drag) that a rebuild would cut short."""
++        return False
++
+ 
+ class PausedMode(Mode):
+     """Does nothing. The pause gesture and hotkey are handled by the engine, in every mode."""
+diff --git a/curzor/pipeline.py b/curzor/pipeline.py
+index b5306b6..84baae2 100644
+--- a/curzor/pipeline.py
++++ b/curzor/pipeline.py
+@@ -31,6 +31,8 @@ class FrameReport:
+ 
+ 
+ class Pipeline:
++    STOP_TIMEOUT_S = 5.0
++
+     def __init__(
+         self,
+         settings: Settings,
+@@ -46,6 +48,8 @@ class Pipeline:
+         self.on_error = on_error
+         self.want_frames = False  # set by the preview window
+         self._thread: threading.Thread | None = None
++        self._closing: threading.Thread | None = None  # a run whose stop() timed out
++        # Each run gets its own stop flag, so starting a new run can never un-stop an old one.
+         self._stop = threading.Event()
+         self._restart = threading.Event()
+ 
+@@ -56,14 +60,23 @@ class Pipeline:
+     def start(self) -> None:
+         if self.running:
+             return
+-        self._stop.clear()
+-        self._thread = threading.Thread(target=self._run, name="curzor-pipeline", daemon=True)
++        if self._closing is not None:
++            self._closing.join(timeout=self.STOP_TIMEOUT_S)
++            if self._closing.is_alive():
++                self.on_error("The camera is still shutting down. Please try again in a moment.")
++                return
++            self._closing = None
++        self._stop = stop = threading.Event()
++        self._thread = threading.Thread(target=self._run, args=(stop,), name="curzor-pipeline", daemon=True)
+         self._thread.start()
+ 
+     def stop(self) -> None:
+         self._stop.set()
+         if self._thread is not None:
+-            self._thread.join(timeout=5)
++            self._thread.join(timeout=self.STOP_TIMEOUT_S)
++            if self._thread.is_alive():
++                log.warning("Processing loop did not stop within %.0f s", self.STOP_TIMEOUT_S)
++                self._closing = self._thread
+             self._thread = None
+         self.engine.shutdown()
+ 
+@@ -75,17 +88,21 @@ class Pipeline:
+         if (old.camera, old.tracking) != (settings.camera, settings.tracking) and self.running:
+             self._restart.set()
+ 
+-    def _run(self) -> None:
++    def _run(self, stop: threading.Event) -> None:
+         from curzor.tracker import HandTracker  # heavy import, keep it off the UI start-up path
+ 
+-        while not self._stop.is_set():
++        while not stop.is_set():
+             self._restart.clear()
+             s = self.settings
+             camera = Camera(s.camera.index, s.camera.width, s.camera.height, s.camera.fps)
+             try:
+                 camera.open()
+             except CameraError as exc:
+-                self.on_error(str(exc))
++                if not stop.is_set():
++                    self.on_error(str(exc))
++                return
++            if stop.is_set():  # stopped while the camera was opening
++                camera.close()
+                 return
+             try:
+                 with HandTracker(
+@@ -95,7 +112,7 @@ class Pipeline:
+                     min_presence_confidence=s.tracking.min_presence_confidence,
+                     min_tracking_confidence=s.tracking.min_tracking_confidence,
+                 ) as tracker:
+-                    self._loop(camera, tracker)
++                    self._loop(camera, tracker, stop)
+             except Exception as exc:  # keep the app alive and tell the user
+                 log.exception("Processing loop failed")
+                 self.engine.shutdown()
+@@ -105,14 +122,14 @@ class Pipeline:
+                 camera.close()
+                 self.engine.shutdown()
+ 
+-    def _loop(self, camera: Camera, tracker) -> None:
++    def _loop(self, camera: Camera, tracker, stop: threading.Event) -> None:
+         import cv2
+ 
+         seq = 0
+         fps = 0.0
+         last = time.monotonic()
+         t0 = last
+-        while not self._stop.is_set() and not self._restart.is_set():
++        while not stop.is_set() and not self._restart.is_set():
+             if camera.error:
+                 raise RuntimeError(camera.error)
+             got = camera.latest(seq, timeout=1.0)
+diff --git a/curzor/ui/calibration_dialog.py b/curzor/ui/calibration_dialog.py
+index a13ce37..94f46e7 100644
+--- a/curzor/ui/calibration_dialog.py
++++ b/curzor/ui/calibration_dialog.py
+@@ -23,13 +23,14 @@ STEPS = [
+ 
+ class CalibrationDialog(QDialog):
+     finished_region = Signal(dict)
++    sampling_changed = Signal(bool)  # True while hand positions are measured (the cursor is paused then)
+ 
+     def __init__(self, settings: Settings) -> None:
+         super().__init__()
+         self.setWindowTitle("Curzor - calibrate the active region")
+         self.settings = settings
+         self.text = QLabel("Curzor will map the area your hand comfortably covers onto the whole screen.\n"
+-                           "The cursor is paused while you calibrate. Press Start when you are ready.")
++                           "The cursor pauses while your hand positions are measured. Press Start when you are ready.")
+         self.text.setWordWrap(True)
+         self.text.setAlignment(Qt.AlignmentFlag.AlignCenter)
+         self.bar = QProgressBar()
+@@ -58,6 +59,13 @@ class CalibrationDialog(QDialog):
+         self.timer = QTimer(self)
+         self.timer.setInterval(50)
+         self.timer.timeout.connect(self._tick)
++        self.finished.connect(lambda _r: self._end_sampling())
++
++    def _end_sampling(self) -> None:
++        if self.timer.isActive() or self.step >= 0:
++            self.timer.stop()
++            self.step = -1
++            self.sampling_changed.emit(False)
+ 
+     def start(self) -> None:
+         self.samples = {name: [] for _, name in STEPS}
+@@ -66,6 +74,7 @@ class CalibrationDialog(QDialog):
+         self.start_btn.setEnabled(False)
+         self._begin_step(0)
+         self.timer.start()
++        self.sampling_changed.emit(True)
+ 
+     def _begin_step(self, i: int) -> None:
+         self.step = i
+@@ -88,16 +97,14 @@ class CalibrationDialog(QDialog):
+             return
+         name = STEPS[self.step][1]
+         if len(self.samples[name]) < 5:
+-            self.timer.stop()
+-            self.step = -1
++            self._end_sampling()
+             self.start_btn.setEnabled(True)
+             self.text.setText("Curzor could not see your hand clearly. Check the camera preview and try again.")
+             return
+         if self.step + 1 < len(STEPS):
+             self._begin_step(self.step + 1)
+             return
+-        self.timer.stop()
+-        self.step = -1
++        self._end_sampling()
+         tl = robust_point(self.samples["top_left"])
+         br = robust_point(self.samples["bottom_right"])
+         self.result = region_from_corners(tl, br)
+diff --git a/curzor/ui/controller.py b/curzor/ui/controller.py
+index ec670f4..e0896c8 100644
+--- a/curzor/ui/controller.py
++++ b/curzor/ui/controller.py
+@@ -86,6 +86,7 @@ class Controller(QObject):
+         self.preview: PreviewWindow | None = None
+         self.settings_dialog: SettingsDialog | None = None
+         self.calibration: CalibrationDialog | None = None
++        self._paused_before_calibration: bool | None = None
+         self._save_timer = QTimer(self)
+         self._save_timer.setSingleShot(True)
+         self._save_timer.setInterval(800)
+@@ -209,13 +210,27 @@ class Controller(QObject):
+         self.settings_dialog.activateWindow()
+ 
+     def show_calibration(self) -> None:
+-        was_paused = self.engine.paused
+-        self.engine.set_paused(True)
+-        dlg = CalibrationDialog(self.settings)
+-        self.calibration = dlg
+-        dlg.finished_region.connect(lambda region: self.apply_settings(apply_region(self.settings, region)))
+-        dlg.finished.connect(lambda _r: self.engine.set_paused(was_paused))
+-        dlg.show()
++        # One dialog, reused: it can be opened from the tray and from Settings. The cursor is
++        # paused only while hand positions are measured, so Start/Apply stay clickable by hand.
++        if self.calibration is None:
++            dlg = CalibrationDialog(self.settings)
++            dlg.finished_region.connect(lambda region: self.apply_settings(apply_region(self.settings, region)))
++            dlg.sampling_changed.connect(self._calibration_sampling)
++            self.calibration = dlg
++        else:
++            self.calibration.settings = self.settings
++        self.calibration.show()
++        self.calibration.raise_()
++        self.calibration.activateWindow()
++
++    def _calibration_sampling(self, active: bool) -> None:
++        if active:
++            if self._paused_before_calibration is None:
++                self._paused_before_calibration = self.engine.paused
++            self.engine.set_paused(True)
++        elif self._paused_before_calibration is not None:
++            self.engine.set_paused(self._paused_before_calibration)
++            self._paused_before_calibration = None
+ 
+     def show_about(self) -> None:
+         QMessageBox.information(
+diff --git a/tests/test_engine.py b/tests/test_engine.py
+index aa42d88..b704587 100644
+--- a/tests/test_engine.py
++++ b/tests/test_engine.py
+@@ -237,12 +237,40 @@ def test_drag_disabled_long_pinch_clicks():
+     assert r.of(Click) == [Click(Button.LEFT)] and not r.of(ButtonDown)
+ 
+ 
+-def test_settings_update_mid_drag_releases():
++def test_ui_only_settings_change_keeps_drag():
+     r = Rig()
+     r.frames("relaxed", 0.3)
+     r.frames("pinch_index", 0.6)
++    assert r.engine.sink.held == {Button.LEFT}
++    mode = r.engine.modes.current
++    r.engine.update_settings(base_settings().with_value("ui", "hud_corner", "top_left"))
++    assert r.engine.sink.held == {Button.LEFT}
++    assert r.engine.modes.current is mode  # gesture state machine untouched
++    acts = r.frames("pinch_index", 0.5)
++    assert not r.of(ButtonUp, acts) and not r.of(ButtonDown, acts)
++    assert r.engine.settings.ui.hud_corner == "top_left"
++
++
++def test_gesture_settings_change_mid_drag_waits_for_drag_to_end():
++    r = Rig()
++    r.frames("relaxed", 0.3)
++    r.frames("pinch_index", 0.6)
++    start = len(r.sink.actions)
++    r.engine.update_settings(base_settings(hold_to_drag_ms=400))
++    acts = r.frames("pinch_index", 0.5)
++    assert not r.of(ButtonUp, acts) and not r.of(ButtonDown, acts)
++    assert r.engine.settings.gestures.hold_to_drag_ms != 400  # deferred
++    acts = r.frames("relaxed", 0.5)
++    assert r.of(ButtonUp, acts) == [ButtonUp(Button.LEFT)]  # the user's own release
++    assert r.engine.settings.gestures.hold_to_drag_ms == 400  # applied once idle
++    assert r.of(ButtonDown, r.sink.actions[start:]) == []
++    assert r.engine.sink.held == set()
++
++
++def test_gesture_settings_change_while_idle_applies_at_once():
++    r = Rig()
++    r.frames("relaxed", 0.3)
+     r.engine.update_settings(base_settings(hold_to_drag_ms=400))
+-    assert r.sink.actions[-1] == ButtonUp(Button.LEFT)
+     assert r.engine.settings.gestures.hold_to_drag_ms == 400
+ 
+ 
+@@ -342,3 +370,13 @@ def test_fuzz_buttons_always_balanced(seed):
+         held = False
+     assert not held
+     assert mode.state == CState.IDLE
++
++
++def test_deferred_settings_apply_on_shutdown():
++    r = Rig()
++    r.frames("relaxed", 0.3)
++    r.frames("pinch_index", 0.6)
++    r.engine.update_settings(base_settings(hold_to_drag_ms=400))
++    r.engine.shutdown()
++    assert r.engine.sink.held == set()
++    assert r.engine.settings.gestures.hold_to_drag_ms == 400
+diff --git a/tests/test_pipeline.py b/tests/test_pipeline.py
+index e3bb936..3423107 100644
+--- a/tests/test_pipeline.py
++++ b/tests/test_pipeline.py
+@@ -81,3 +81,41 @@ def test_pipeline_reports_camera_error(monkeypatch):
+     p.start()
+     p._thread.join(10)
+     assert errors == ["no camera"]
++
++
++def test_start_after_timed_out_stop_does_not_revive_old_thread(monkeypatch):
++    pytest.importorskip("mediapipe")
++    import curzor.pipeline as pl
++
++    release = threading.Event()
++    opened = []
++
++    class SlowCamera(FakeCamera):
++        def open(self):
++            opened.append(self)
++            if len(opened) == 1:
++                release.wait(10)  # a very slow first camera open
++
++    monkeypatch.setattr(pl, "Camera", SlowCamera)
++    monkeypatch.setattr(pl.Pipeline, "STOP_TIMEOUT_S", 0.2)
++    engine = Engine(Settings(), RecordingSink(), screen=lambda: Rect(0, 0, 800, 600))
++    errors = []
++    p = pl.Pipeline(Settings(), engine, paths.model_path(), lambda r: None, errors.append)
++    p.start()
++    deadline = time.time() + 5
++    while not opened and time.time() < deadline:
++        time.sleep(0.01)
++    old = p._thread
++    p.stop()  # times out: the old thread is still inside open()
++    assert old.is_alive()
++    p.start()  # must not clear the old run's stop flag
++    assert not p.running and errors  # refused with a message while the old run closes
++    release.set()
++    old.join(5)
++    assert not old.is_alive()  # the old run ended instead of carrying on
++    assert len(opened) == 1
++    errors.clear()
++    p.start()  # once it has closed, starting works again
++    assert p.running
++    p.stop()
++    assert not errors
+diff --git a/tests/test_ui_smoke.py b/tests/test_ui_smoke.py
+index 5cd20d2..f3f03b0 100644
+--- a/tests/test_ui_smoke.py
++++ b/tests/test_ui_smoke.py
+@@ -121,3 +121,27 @@ def test_controller_wires_up_without_starting_camera(app, tmp_path):
+     assert c.engine.paused
+     c.shutdown()
+     assert (tmp_path / "settings.json").exists()  # pending save flushed on shutdown
++
++
++def test_calibration_pauses_only_while_sampling_and_restores_state(app, tmp_path):
++    from curzor import paths
++    from curzor.ui.controller import Controller
++
++    c = Controller(app, Settings(), tmp_path / "settings.json", paths.model_path(), dry_run=True)
++    c.show_calibration()
++    dlg = c.calibration
++    assert not c.engine.paused  # Start must stay clickable by hand
++    c.show_calibration()  # tray and Settings both open it: same dialog, not a second one
++    assert c.calibration is dlg
++    dlg.start()
++    assert c.engine.paused  # paused while the hand positions are measured
++    dlg.step_start -= 10  # sampling window over, no hand seen -> sampling ends
++    dlg._tick()
++    assert not dlg.timer.isActive()
++    assert not c.engine.paused  # restored
++    c.toggle_pause()  # user paused on purpose before sampling
++    dlg.start()
++    dlg.reject()  # cancel mid-sampling
++    assert not dlg.timer.isActive()
++    assert c.engine.paused  # their pause is kept
++    c.shutdown()
