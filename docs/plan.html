@@ -1,0 +1,230 @@
+<title>Curzor Project Plan</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a technical plan for review
+   IDEA an engineering datasheet for a device: the hand-to-cursor signal chain
+   PICTURE the pipeline drawn large, webcam to Windows cursor, each station with its tech
+   COLOUR cobalt title strip, white ground, black ink, pale cobalt zones; night navy
+   TYPE Space Grotesk 600 + Inter
+   LAYOUT strip with title and ask; pipeline full width; then dense panels on one grid; phone stacks */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0d0f14,#e9ecf6);--mute:light-dark(#4a5163,#a3abc2);--cob:#1240e0;--zone:light-dark(#eef2ff,#141a33);--rule:light-dark(#d5dcf0,#263055);--pink:light-dark(#c8104a,#ff6b95);--ok:light-dark(#0b7a43,#4fd18d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;margin:0;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;letter-spacing:-.02em;line-height:1.1;margin:0}
+h2{font-size:26px;margin-bottom:14px}
+h3{font-size:18px;margin-bottom:6px}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+.strip{background:var(--cob);color:#fff;margin-top:calc(-1*env(safe-area-inset-top,0px));padding-top:calc(env(safe-area-inset-top,0px) + 40px)}
+.strip h1{font-size:clamp(34px,5vw,52px)}
+.strip .top{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:32px;align-items:end}
+.strip p{margin:10px 0 0;max-width:62ch;color:#dfe6ff}
+.status{background:#fff;color:#0d0f14;border-radius:6px;padding:14px 16px;font-size:15px}
+.status b{color:var(--cob)}
+.pipe{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:0;margin-top:32px;border:1px solid rgba(255,255,255,.35);border-radius:8px;overflow:hidden}
+.st{padding:14px 12px 16px;border-right:1px solid rgba(255,255,255,.25);position:relative;background:rgba(255,255,255,.06)}
+.st:last-child{border-right:0;background:rgba(255,255,255,.16)}
+.st .n{font:600 13px "Space Grotesk";color:#b9c8ff}
+.st .t{font:600 17px/1.2 "Space Grotesk";margin:4px 0 6px}
+.st .d{font-size:13px;color:#dfe6ff;line-height:1.4}
+.st:not(:last-child)::after{content:"";position:absolute;right:-7px;top:22px;width:12px;height:12px;background:var(--cob);border-top:1px solid rgba(255,255,255,.5);border-right:1px solid rgba(255,255,255,.5);transform:rotate(45deg);z-index:2}
+.legend{font-size:13px;color:#c9d4ff;margin-top:10px}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px}
+.panel{background:var(--zone);border:1px solid var(--rule);border-radius:8px;padding:20px}
+ol.find{margin:0;padding-left:20px}
+ol.find li{margin-bottom:10px}
+.warn{color:var(--pink);font-weight:600}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th{text-align:left;font-weight:600;font-size:13px;color:var(--mute);border-bottom:2px solid var(--ink);padding:8px 10px}
+td{border-bottom:1px solid var(--rule);padding:9px 10px;vertical-align:top}
+td.k{font-weight:600;white-space:nowrap}
+.mono{font-family:ui-monospace,Consolas,monospace;font-size:14px}
+.ms{display:grid;gap:8px}
+.mrow{display:grid;grid-template-columns:200px minmax(0,1fr) 90px;gap:14px;align-items:center}
+.mrow .lab{font-weight:600}
+.mrow .lab span{display:block;font-weight:400;font-size:13px;color:var(--mute)}
+.bar{height:26px;background:var(--zone);border-radius:4px;position:relative}
+.bar i{position:absolute;top:0;bottom:0;background:var(--cob);border-radius:4px}
+.mrow .est{font-size:14px;white-space:nowrap;color:var(--mute);text-align:right}
+.axis{display:grid;grid-template-columns:200px minmax(0,1fr) 90px;gap:14px;font-size:13px;color:var(--mute)}
+.axis div:nth-child(2){display:flex;justify-content:space-between}
+pre.mermaid{background:var(--zone);border:1px solid var(--rule);border-radius:8px;padding:16px;overflow-x:auto;margin:0}
+.lvl{font-size:13px;font-weight:600;white-space:nowrap}
+.hi{color:var(--pink)}.md{color:var(--cob)}.lo{color:var(--ok)}
+.dec{counter-reset:d;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.dec div{border-left:4px solid var(--cob);background:var(--zone);padding:14px 16px;border-radius:0 6px 6px 0}
+a{color:var(--cob)}
+:root[data-theme=dark] a{color:#8fb0ff}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) a{color:#8fb0ff}}
+footer{font-size:14px;color:var(--mute)}
+@media(max-width:900px){.pipe{grid-template-columns:repeat(4,minmax(0,1fr))}.st:nth-child(4){border-right:0}.st:nth-child(-n+4){border-bottom:1px solid rgba(255,255,255,.25)}.st:nth-child(4)::after{display:none}.strip .top,.grid2{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.pipe{grid-template-columns:minmax(0,1fr)}.st{border-right:0;border-bottom:1px solid rgba(255,255,255,.25)}.st::after{display:none}.st .t{font-size:16px}.dec{grid-template-columns:minmax(0,1fr)}.mrow,.axis{grid-template-columns:minmax(0,1fr) 70px}.mrow .lab{grid-column:1/-1}.axis div:first-child{display:none}
+table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0;text-align:right}.stack td::before{content:attr(data-l);font-weight:600;color:var(--mute);text-align:left}.stack td.k{white-space:normal}}
+</style>
+
+<section class="band strip">
+<div class="wrap">
+<div class="top">
+<div>
+<h1>Curzor: your hand becomes the mouse</h1>
+<p>Offline Windows app. The webcam tracks one hand on-device; hand movement drives the cursor and pinch gestures click, drag and scroll. Phase 1 research and plan, verified against live sources on 4 December 2026.</p>
+</div>
+<div class="status"><b>Status: waiting for your review.</b> Nothing is built yet. Confirm the four decisions at the bottom of this page and building starts with a 2–3 day feasibility spike.</div>
+</div>
+<div class="pipe" aria-label="Signal chain from webcam to cursor">
+<div class="st"><div class="n">1</div><div class="t">Webcam</div><div class="d">OpenCV capture, 640×480 at 30 fps, newest frame only</div></div>
+<div class="st"><div class="n">2</div><div class="t">Hand tracker</div><div class="d">MediaPipe Hand Landmarker 1.3.0, 21 landmarks, model bundled</div></div>
+<div class="st"><div class="n">3</div><div class="t">Features</div><div class="d">Pinch distances scaled to hand size, fingers up, anchor point</div></div>
+<div class="st"><div class="n">4</div><div class="t">Gesture states</div><div class="d">Hysteresis and timers: click, drag, scroll, clutch, pause</div></div>
+<div class="st"><div class="n">5</div><div class="t">1€ filter</div><div class="d">Removes jitter when still, low lag when moving fast</div></div>
+<div class="st"><div class="n">6</div><div class="t">Mapper</div><div class="d">Active region to all monitors, per-monitor DPI aware</div></div>
+<div class="st"><div class="n">7</div><div class="t">Windows cursor</div><div class="d">Win32 SendInput via ctypes: move, buttons, wheel</div></div>
+</div>
+<div class="legend">Target: under 80 ms from camera frame to cursor movement. Tray app, settings and live preview run alongside in PySide6. No network code.</div>
+</div>
+</section>
+
+<section class="band">
+<div class="wrap grid2">
+<div>
+<h2>What the research found</h2>
+<ol class="find">
+<li><b>MediaPipe is the right tracker.</b> Apache-2.0, on-device, Windows x64 and ARM64 wheels, Python 3.9–3.14.</li>
+<li><span class="warn">Most tutorials no longer work.</span> We opened the mediapipe 1.3.0 wheel: the old <span class="mono">mp.solutions.hands</span> API is gone. Curzor uses the Tasks API plus a bundled 7.8 MB <span class="mono">hand_landmarker.task</span> model.</li>
+<li><b>SendInput, not pyautogui.</b> Absolute coordinates across all monitors; pyautogui's last release is from May 2023.</li>
+<li><b>Gesture design is the hard part.</b> False clicks, cursor jump on pinch and arm fatigue sink most existing projects.</li>
+<li><span class="warn">No PyInstaller hook for mediapipe.</span> Packaging it is the first thing the spike must prove.</li>
+<li><b>Admin windows can't be clicked.</b> Windows UIPI blocks injected input into elevated apps; documented by Microsoft.</li>
+</ol>
+</div>
+<div class="panel">
+<h3>Existing projects</h3>
+<div class="scroll"><table>
+<thead><tr><th>Repo</th><th>Licence</th><th>Takeaway</th></tr></thead>
+<tbody>
+<tr><td><a href="https://github.com/Viral-Doshi/Gesture-Controlled-Virtual-Mouse">Gesture-Controlled-Virtual-Mouse</a></td><td>GPL-3.0</td><td>Most starred; ideas only, never copy code</td></tr>
+<tr><td><a href="https://github.com/takeyamayuki/NonMouse">NonMouse</a></td><td>Apache-2.0</td><td>Hand-on-desk posture, less fatigue</td></tr>
+<tr><td><a href="https://github.com/google/project-gameface">project-gameface</a></td><td>Apache-2.0</td><td>Google's face mouse (archived); settings UX</td></tr>
+<tr><td><a href="https://github.com/google-ai-edge/mediapipe-samples">mediapipe-samples</a></td><td>Apache-2.0</td><td>Official Tasks API code</td></tr>
+</tbody></table></div>
+</div>
+</div>
+</section>
+
+<section class="band" style="background:var(--zone)">
+<div class="wrap">
+<h2>Gesture map</h2>
+<p style="margin-top:0;color:var(--mute)">Distances are divided by hand size, so it works near or far from the camera. Thresholds are starting values to tune, all adjustable in Settings.</p>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Action</th><th>Gesture</th><th>Rule</th></tr></thead>
+<tbody id="gest"></tbody></table></div>
+</div>
+</section>
+
+<section class="band">
+<div class="wrap" style="display:grid;gap:40px">
+<div>
+<h2>Gesture state machine</h2>
+<pre class="mermaid">
+stateDiagram-v2
+    [*] --> Idle
+    Idle --> Moving: hand found
+    Moving --> Idle: hand lost
+    Moving --> Pinch: thumb+index close
+    Pinch --> Moving: quick release, CLICK
+    Pinch --> Dragging: held 300 ms, LEFT DOWN
+    Dragging --> Moving: release, LEFT UP
+    Moving --> RightPinch: thumb+middle close
+    RightPinch --> Moving: release, RIGHT CLICK
+    Moving --> Scrolling: two fingers up
+    Scrolling --> Moving: pose ends
+    Moving --> Clutch: fist
+    Clutch --> Moving: hand opens
+    Moving --> Paused: palm 1.5 s or hotkey
+    Paused --> Moving: palm 1.5 s or hotkey
+</pre>
+</div>
+<div>
+<h2>Top risks</h2>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Risk</th><th>Level</th><th>Mitigation</th></tr></thead>
+<tbody id="risk"></tbody></table></div>
+</div>
+</div>
+</section>
+
+<section class="band" style="background:var(--zone)">
+<div class="wrap">
+<h2>Milestones, about 6 weeks</h2>
+<div class="ms" id="ms"></div>
+<div class="axis" style="margin-top:6px"><div></div><div><span>week 0</span><span>2</span><span>4</span><span>6</span></div><div></div></div>
+<p style="color:var(--mute);font-size:14px">Estimates for one developer working with Claude; revised after M0.</p>
+</div>
+</section>
+
+<section class="band">
+<div class="wrap grid2">
+<div>
+<h2>Tech stack, pinned 4 Dec 2026</h2>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Part</th><th>Package</th><th>Version</th><th>Licence</th></tr></thead>
+<tbody id="stack"></tbody></table></div>
+<p style="font-size:14px;color:var(--mute)">mediapipe depends on opencv-contrib-python, so plain opencv-python must not be installed alongside it.</p>
+</div>
+<div>
+<h2>Decide before building</h2>
+<div class="dec">
+<div><h3>1. Stack</h3>Python 3.12, MediaPipe, PySide6, PyInstaller (recommended).</div>
+<div><h3>2. Gestures</h3>Keep the map above, or tell me changes.</div>
+<div><h3>3. Repo and licence</h3>Private for now; MIT or Apache-2.0 if made public.</div>
+<div><h3>4. Test machine</h3>Which Windows laptop and webcam the spike should target.</div>
+</div>
+<h3 style="margin-top:24px">Privacy</h3>
+<p style="margin:0">Frames stay in memory and are never saved or sent. Pause turns the camera off. Windows' "Let desktop apps access your camera" must be on; Curzor will say so if it isn't.</p>
+</div>
+</div>
+</section>
+
+<section class="band" style="padding-top:0">
+<div class="wrap">
+<footer>Full documents: RESEARCH.md, PROJECT_PLAN.md and SOURCES.md (every version, licence and doc fact with its source). Key sources: <a href="https://developers.google.com/edge/mediapipe/solutions/vision/hand_landmarker">MediaPipe Hand Landmarker</a> · <a href="https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-sendinput">SendInput</a> · <a href="https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-mouseinput">MOUSEINPUT</a> · <a href="https://gery.casiez.net/1euro/">1€ filter</a> · <a href="https://pypi.org/project/mediapipe/">mediapipe on PyPI</a> · <a href="https://pypi.org/project/pyinstaller/">PyInstaller on PyPI</a></footer>
+</div>
+</section>
+
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
+<script>
+{
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const G=[
+["Move","Open hand or point with index","Cursor follows index knuckle (steady during pinch)"],
+["Left click","Quick thumb + index pinch","Closes below 0.25, opens above 0.35, within 300 ms"],
+["Double click","Two quick pinches","Second within Windows double-click time"],
+["Drag","Hold thumb + index pinch, move","Held over 300 ms: button down until release"],
+["Right click","Quick thumb + middle pinch","Same hysteresis as left click"],
+["Scroll","Index + middle up, move hand","Smooth wheel, vertical and horizontal"],
+["Clutch","Make a fist","Cursor freezes so you can reposition"],
+["Pause / resume","Open palm 1.5 s, or Ctrl+Alt+H","Camera off, tray icon changes"],
+["Hand lost","Hand leaves frame","After 200 ms: release buttons, freeze cursor"]];
+document.getElementById('gest').innerHTML=G.map(r=>`<tr><td class="k" data-l="Action">${esc(r[0])}</td><td data-l="Gesture">${esc(r[1])}</td><td data-l="Rule">${esc(r[2])}</td></tr>`).join('');
+const R=[
+["False clicks","hi","High","Hysteresis, hold timers, freeze during pinch, calibration"],
+["Jitter vs lag","hi","High","1€ filter with live tuning, dead-zone"],
+["Arm fatigue","hi","High","Small active region, clutch, hand-on-desk posture"],
+["Packaging mediapipe","hi","High","Solve first in M0 spike"],
+["mediapipe API churn","md","Medium","Pin 1.3.0 behind a tracker wrapper"],
+["Lighting, backgrounds","md","Medium","Confidence shown in calibration, guidance"],
+["Antivirus, SmartScreen","md","Medium","One-folder build, installer, signing later"],
+["Admin windows (UIPI)","lo","Known limit","Document; signed uiAccess build later"]];
+document.getElementById('risk').innerHTML=R.map(r=>`<tr><td class="k" data-l="Risk">${esc(r[0])}</td><td data-l="Level"><span class="lvl ${r[1]}">${esc(r[2])}</span></td><td data-l="Mitigation">${esc(r[3])}</td></tr>`).join('');
+const M=[["M0 Feasibility spike","Offline build proven, fps measured",0,.5,"2–3 days"],["M1 Cursor movement","Smooth, multi-monitor",.5,1.5,"1 week"],["M2 Gestures","95% success, rare false clicks",1.5,3,"1–1.5 wk"],["M3 App and UI","Tray, settings, calibration",3,4,"1 week"],["M4 Packaging","Installer, clean offline VM",4,4.7,"3–4 days"],["M5 Test and tune","Targets met",4.7,5.7,"1 week"],["M6 Release v1.0","Your sign-off",5.7,6,"1–2 days"]];
+document.getElementById('ms').innerHTML=M.map(m=>`<div class="mrow"><div class="lab">${esc(m[0])}<span>${esc(m[1])}</span></div><div class="bar"><i style="left:${m[2]/6*100}%;width:${(m[3]-m[2])/6*100}%"></i></div><div class="est">${esc(m[4])}</div></div>`).join('');
+const S=[["Language","CPython","3.12","PSF"],["Hand tracking","mediapipe","1.3.0","Apache-2.0"],["Camera","opencv-contrib-python","5.1.0.95","Apache-2.0"],["Maths","numpy","2.5.5","BSD-3 and others"],["UI","PySide6","6.12.1","LGPL-3.0"],["Mouse output","ctypes + user32","stdlib","PSF"],["Packaging","PyInstaller","6.22.3","GPL-2.0+ w/ exception"],["Installer","Inno Setup","7.x","Free"]];
+document.getElementById('stack').innerHTML=S.map(r=>`<tr><td class="k" data-l="Part">${esc(r[0])}</td><td data-l="Package">${esc(r[1])}</td><td data-l="Version" class="mono">${esc(r[2])}</td><td data-l="Licence">${esc(r[3])}</td></tr>`).join('');
+const dark=document.documentElement.dataset.theme==='dark'||(!document.documentElement.dataset.theme&&matchMedia('(prefers-color-scheme: dark)').matches);
+if(window.mermaid){mermaid.initialize({startOnLoad:true,theme:dark?'dark':'neutral',securityLevel:'strict'});}
+}
+</script>
