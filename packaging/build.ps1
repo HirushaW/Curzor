@@ -59,12 +59,14 @@ $vc = [Version](Get-Item $redist).VersionInfo.FileVersion
 Write-Host "Bundling VC++ runtime $vc"
 
 # 7. Compile the installer
-$iscc = (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source
-if (-not $iscc) {
-    $iscc = @("$env:ProgramFiles\Inno Setup 7\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 7\ISCC.exe") |
-        Where-Object { Test-Path $_ } | Select-Object -First 1
-}
-if (-not $iscc) { throw "Inno Setup 7 (ISCC.exe) not found" }
+# Prefer the Inno Setup 7 install folders: an older Inno Setup 6 on PATH (as on GitHub's
+# Windows runners) does not know SetupArchitecture and would fail to compile.
+$candidates = @("$env:ProgramFiles\Inno Setup 7\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 7\ISCC.exe")
+$onPath = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+if ($onPath) { $candidates += $onPath.Source }
+$iscc = $candidates | Where-Object { (Test-Path $_) -and (Get-Item $_).VersionInfo.FileMajorPart -ge 7 } | Select-Object -First 1
+if (-not $iscc) { throw "Inno Setup 7 (ISCC.exe) not found. Install it from https://jrsoftware.org/isdl.php" }
+Write-Host "Using $iscc ($((Get-Item $iscc).VersionInfo.FileVersion))"
 & $iscc "/DAppVersion=$version" "/DVCMajor=$($vc.Major)" "/DVCMinor=$($vc.Minor)" "/DVCBld=$($vc.Build)" packaging\installer.iss
 if ($LASTEXITCODE) { throw "ISCC failed" }
 Get-ChildItem Output\CurzorSetup-*.exe | ForEach-Object { Write-Host "Built $($_.FullName) ($([math]::Round($_.Length / 1MB)) MB)" }
