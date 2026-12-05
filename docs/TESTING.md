@@ -2,7 +2,7 @@
 
 ## Automated (runs in CI on every push)
 
-`python -m pytest` — 497 tests on any OS, plus 4 that run only on Windows:
+`python -m pytest` — 517 tests on any OS, plus 4 that run only on Windows:
 
 | Area | What is checked |
 |---|---|
@@ -114,3 +114,5 @@ With two-hand mode, finger pinches and swipes on (the Default profile is already
 
 Report anything off together with `%APPDATA%\Curzor\curzor.log`.
 | Write mode spike (Phase D) | Strokes resampled separately; synthetic writing ≥ 95 % overall and ≥ 80 % per letter; a simulated hand writes "hi" and "cat"; multi-stroke letters wait for the pause; space/Backspace strokes; tiny, overlong and interrupted letters type nothing; no stroke tail when the pinch opens (also Draw mode) |
+| Dwell click and eco idle (Phase E) | One dwell click per stop where the cursor rests; none on appearing, after clutch or hand loss; tremor within the radius; Presenter never dwell-clicks; idle throttle full rate for 3 s, then ~10 fps, full rate as soon as a hand returns; engine < 5 ms per frame with every feature on |
+| Getting started and cheat sheet (Phase E) | Steps follow the settings; each step ticks off only on its own gesture (click counters, not labels); counters restarting don't count; skip; dialog turns itself off; cheat sheet follows settings and bindings |

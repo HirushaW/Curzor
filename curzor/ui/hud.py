@@ -61,6 +61,8 @@ class Hud(QWidget):
         self.mode = r.status.mode_title
         self.paused = r.status.mode == "paused"
         self.gesture = r.status.gesture if r.status.hand_present or self.paused else "No hand"
+        if r.status.dwell_progress > 0.2:
+            self.gesture = f"Dwell click {r.status.dwell_progress:.0%}"
         if r.status.last_shape:
             self.gesture = r.status.last_shape
         if r.status.command_prompt:
@@ -75,7 +77,7 @@ class Hud(QWidget):
         for who, finger in (("Cursor hand", r.status.dominant_pinch), ("Helper", r.status.helper_pinch)):
             if finger:
                 self.detail += f"   {who}: {finger} pinch"
-        self.progress = max(r.status.pause_progress, r.status.menu_progress)
+        self.progress = max(r.status.pause_progress, r.status.menu_progress, r.status.dwell_progress)
         self.update()
 
     def show_message(self, mode: str, text: str) -> None:

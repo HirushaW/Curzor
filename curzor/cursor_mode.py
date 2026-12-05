@@ -98,6 +98,7 @@ class CursorMode(Mode):
         self.state = CState.IDLE
         self._freeze_pos: tuple[int, int] | None = None
         self._last_click: tuple[float, tuple[int, int]] | None = None
+        self._dwell_reset()
         self.clicks = 0  # counters, handy for the HUD and tests
         self.right_clicks = 0
 
@@ -108,6 +109,7 @@ class CursorMode(Mode):
         self.mapper.reset()
         self.scroller.stop()
         self._freeze_pos = None
+        self._dwell_reset()
         self.state = CState.IDLE
 
     def exit(self, t: float) -> list[Action]:
@@ -164,6 +166,8 @@ class CursorMode(Mode):
         assert f is not None
         ev_l = self.left.update(r_index, ctx.t, allow_press=allow_left)
         ev_r = self.right.update(r_middle, ctx.t, allow_press=allow_right) if ev_l is None else None
+        if ev_l == PinchEvent.PRESS or ev_r == PinchEvent.PRESS or ctx.pose in (Pose.FIST, Pose.TWO):
+            self._dwell_reset()  # not still-and-pointing: a dwell must start over after moving
         if ev_l == PinchEvent.PRESS:
             self.right.reset()
             self._leave_free_state()
@@ -195,7 +199,35 @@ class CursorMode(Mode):
 
         self._leave_free_state()
         self.state = CState.MOVE
-        return self._move(ctx)
+        return self._move(ctx) + self._dwell(ctx.t)
+
+    # --------------------------------------------------------------- dwell click
+    def _dwell_reset(self) -> None:
+        self._dwell_anchor: tuple[int, int] | None = None
+        self._dwell_start = 0.0
+        self._dwell_armed = False  # set by moving farther than the radius
+
+    def dwell_progress(self, t: float) -> float:
+        if not self.s.gestures.dwell_click or not self._dwell_armed or self._dwell_anchor is None:
+            return 0.0
+        return min(1.0, (t - self._dwell_start) * 1000.0 / self.s.gestures.dwell_ms)
+
+    def _dwell(self, t: float) -> list[Action]:
+        g = self.s.gestures
+        pos = self.mapper.last_output
+        if not g.dwell_click or pos is None:
+            return []
+        if self._dwell_anchor is None:
+            self._dwell_anchor, self._dwell_start = pos, t  # not armed: the cursor hasn't moved yet
+            return []
+        if math.dist(pos, self._dwell_anchor) > g.dwell_radius_px:
+            self._dwell_anchor, self._dwell_start, self._dwell_armed = pos, t, True
+            return []
+        if self._dwell_armed and (t - self._dwell_start) * 1000.0 >= g.dwell_ms:
+            self._dwell_armed = False  # one click per stop
+            self._freeze_pos = pos
+            return self._click(t)
+        return []
 
     def _leave_free_state(self) -> None:
         if self.state == CState.SCROLL:

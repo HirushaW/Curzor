@@ -30,6 +30,34 @@ class FrameReport:
     hands: list[HandObservation] = field(default_factory=list)
 
 
+ECO_AFTER_S = 3.0
+
+
+class IdleThrottle:
+    """Eco mode: after ``after_s`` without a hand, process at most ``idle_fps`` frames a second."""
+
+    def __init__(self, enabled: bool, idle_fps: int, after_s: float = ECO_AFTER_S) -> None:
+        self.enabled = enabled
+        self.interval = 1.0 / max(1, idle_fps)
+        self.after_s = after_s
+        self._last_hand: float | None = None
+        self._last_done: float | None = None
+
+    def should_process(self, t: float) -> bool:
+        if not self.enabled or self._last_done is None:
+            return True
+        if self._last_hand is None:
+            self._last_hand = self._last_done  # idle time counts from the first frame
+        if t - self._last_hand < self.after_s:
+            return True
+        return t - self._last_done >= self.interval - 1e-6
+
+    def update(self, hand_present: bool, t: float) -> None:
+        self._last_done = t
+        if hand_present or self._last_hand is None:
+            self._last_hand = t
+
+
 class Pipeline:
     STOP_TIMEOUT_S = 5.0
 
@@ -127,6 +155,8 @@ class Pipeline:
 
         seq = 0
         fps = 0.0
+        tr = self.settings.tracking
+        throttle = IdleThrottle(tr.eco_idle, tr.eco_idle_fps)
         last = time.monotonic()
         t0 = last
         while not stop.is_set() and not self._restart.is_set():
@@ -136,10 +166,13 @@ class Pipeline:
             if got is None:
                 continue
             seq, cap_t, bgr = got
+            if not throttle.should_process(cap_t):
+                continue
             rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
             hands = tracker.detect(rgb, int((cap_t - t0) * 1000))
             # The engine uses capture time so gesture timing matches what the camera saw.
             status = self.engine.process(hands, cap_t)
+            throttle.update(status.hand_present or status.helper_present, cap_t)
             done = time.monotonic()
             dt = done - last
             last = done

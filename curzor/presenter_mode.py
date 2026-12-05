@@ -25,7 +25,8 @@ class PresenterMode(Mode):
 
     def __init__(self, settings: Settings, system_double_click_ms: int = 500,
                  cursor_pos: Callable[[], tuple[int, int] | None] | None = None) -> None:
-        inner = replace(settings, gestures=replace(settings.gestures, drag_enabled=False, right_click_enabled=True),
+        inner = replace(settings, gestures=replace(settings.gestures, drag_enabled=False, right_click_enabled=True,
+                                                    dwell_click=False),
                         scroll=replace(settings.scroll, enabled=False))
         self.pointer = CursorMode(inner, system_double_click_ms, cursor_pos)
 

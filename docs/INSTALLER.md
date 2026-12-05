@@ -110,3 +110,24 @@ Filename: "{tmp}\vc_redist.x64.exe"; Parameters: "/install /quiet /norestart"; \
 - Inno Setup downloads (7.1.1): https://jrsoftware.org/isdl.php · release notes: https://jrsoftware.org/files/is7-whatsnew.htm
 - PyInstaller 6.22.3 docs, operating modes: https://pyinstaller.org/en/stable/operating-mode.html · usage: https://pyinstaller.org/en/stable/usage.html
 - Wheel DLL inspection: done locally with `pefile` on the official PyPI Windows wheels listed in §2.
+
+## Code signing (Phase E)
+
+Unsigned builds work but Windows SmartScreen shows "Windows protected your PC / unknown publisher"
+until the file earns reputation. Signing needs a certificate the owner chooses (a decision, and a
+cost), so CI does not sign yet. Options, checked 2026-12-05:
+
+1. **Microsoft Artifact Signing** (formerly Trusted Signing): cloud signing, no hardware token.
+   Basic plan $9.99/month for 5,000 signatures. Eligibility (which countries, individuals or
+   organisations only) is decided during identity validation; check it on the
+   [pricing page](https://azure.microsoft.com/en-us/pricing/details/artifact-signing/) first.
+   Microsoft documents signing from GitHub Actions with an Azure identity stored as repository
+   secrets; follow its current setup guide when the account exists.
+2. **An OV or EV certificate from a certificate authority**: since 2023 the private key must live on
+   a hardware token or a cloud HSM, so signing from GitHub Actions needs the CA's cloud signing
+   service.
+
+Either way, sign `Curzor.exe` before Inno Setup packs it, then `CurzorSetup.exe`, with a timestamp
+from the provider's timestamp server, and add
+`signtool verify /pa` to the Windows CI job.
+

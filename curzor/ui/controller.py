@@ -27,7 +27,9 @@ from curzor.ui.draw_pad import DrawPad
 from curzor.ui.handedness_dialog import HandednessDialog
 from curzor.ui.hud import Hud
 from curzor.ui.icons import make_icon
+from curzor.ui.cheatsheet_dialog import CheatSheetDialog
 from curzor.ui.keyboard_overlay import KeyboardOverlay
+from curzor.ui.tutorial_dialog import TutorialDialog
 from curzor.ui.mode_menu_overlay import ModeMenuOverlay
 from curzor.ui.preview import PreviewWindow
 from curzor.ui.settings_dialog import SettingsDialog
@@ -116,6 +118,8 @@ class Controller(QObject):
         self.handedness: HandednessDialog | None = None
         self.bindings_dialog: BindingsDialog | None = None
         self.teach_dialog: TeachDialog | None = None
+        self.tutorial_dialog: TutorialDialog | None = None
+        self.cheat_sheet: CheatSheetDialog | None = None
         self._mode_before_capture: str | None = None
         self._paused_before_calibration: bool | None = None
         self._save_timer = QTimer(self)
@@ -153,6 +157,8 @@ class Controller(QObject):
             mode_menu.addAction(act)
             self.mode_actions[name] = act
         menu.addSeparator()
+        menu.addAction("Getting started...", self.show_tutorial)
+        menu.addAction("Gesture cheat sheet...", self.show_cheat_sheet)
         menu.addAction("Camera preview", self.show_preview)
         menu.addAction("Settings...", self.show_settings)
         menu.addAction("Calibrate active region...", self.show_calibration)
@@ -192,6 +198,8 @@ class Controller(QObject):
             self.tray.showMessage("Curzor is running",
                                   f"Pinch thumb and index to click. {HOTKEY_TEXT} pauses. "
                                   "Right-click this icon for settings.", QSystemTrayIcon.MessageIcon.Information, 4000)
+        if self.settings.ui.show_tutorial:
+            self.show_tutorial()
 
     # -------------------------------------------------------------------- slots
     def _on_report(self, r: FrameReport) -> None:
@@ -205,6 +213,8 @@ class Controller(QObject):
             self.handedness.add_report(r)
         if self.teach_dialog is not None and self.teach_dialog.isVisible():
             self.teach_dialog.add_report(r)
+        if self.tutorial_dialog is not None and self.tutorial_dialog.isVisible():
+            self.tutorial_dialog.add_report(r)
         self.menu_overlay.show_state(r.status.menu_open, r.status.menu_highlight)
         self.draw_pad.show_stroke(r.status.stroke)
         self.keyboard_overlay.show_view(r.status.keyboard)
@@ -315,6 +325,33 @@ class Controller(QObject):
         self.bindings_dialog.show()
         self.bindings_dialog.raise_()
         self.bindings_dialog.activateWindow()
+
+    # ------------------------------------------------------------ help
+    def show_tutorial(self) -> None:
+        """Getting started: a fresh walk-through in Cursor mode, each time it is opened."""
+        if self.tutorial_dialog is not None and self.tutorial_dialog.isVisible():
+            self.tutorial_dialog.raise_()
+            return
+        if self.engine.modes.current_name != "cursor":
+            self.set_mode("cursor")
+        dlg = TutorialDialog(self.settings)
+        dlg.closed.connect(self._tutorial_closed)
+        self.tutorial_dialog = dlg
+        dlg.show()
+        dlg.raise_()
+
+    def _tutorial_closed(self) -> None:
+        if self.settings.ui.show_tutorial:
+            self.apply_settings(self.settings.with_value("ui", "show_tutorial", False))
+
+    def show_cheat_sheet(self) -> None:
+        if self.cheat_sheet is None:
+            self.cheat_sheet = CheatSheetDialog()
+        d = self.engine.dispatcher
+        self.cheat_sheet.set_content(self.settings, d.bindings, d.profile_name or "Default")
+        self.cheat_sheet.show()
+        self.cheat_sheet.raise_()
+        self.cheat_sheet.activateWindow()
 
     # ------------------------------------------------------------ teaching
     def show_teach(self) -> None:

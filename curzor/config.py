@@ -78,6 +78,10 @@ class TrackingSettings:
                                    "cursor and the other hand is the helper hand. Two hands are tracked.")
     dominant_hand: str = setting("right", label="Dominant hand (two-hand mode)", choices=("right", "left"),
                                  help="The hand that drives the cursor in two-hand mode. The other is the helper.")
+    eco_idle: bool = setting(True, label="Eco: slow down when no hand is seen",
+                             help="After 3 s without a hand, look for one only a few times a second. "
+                                  "Saves CPU and battery; a hand is picked up within a fraction of a second.")
+    eco_idle_fps: int = setting(10, label="Eco: frames per second while idle", min=2, max=30, step=1, unit="fps")
     eco_one_hand: bool = setting(False, label="Eco: track one hand only (two-hand mode)",
                                  help="Saves CPU by tracking a single hand. Only the dominant hand works; "
                                       "keep the helper hand out of view.")
@@ -155,6 +159,12 @@ class GestureSettings:
     pinch_min_reach: float = setting(0.5, label="Pinch needs fingertip away from palm", min=0.0, max=1.2, step=0.05,
                                      help="Blocks false clicks when the thumb rests on a curled finger "
                                           "(fingertip-to-palm-centre divided by hand size).")
+    dwell_click: bool = setting(False, label="Dwell click (hold still to click)",
+                                help="For anyone who finds pinching hard: move the cursor onto something and hold "
+                                     "still to left-click it. Pinches keep working.")
+    dwell_ms: int = setting(800, label="Dwell time", min=300, max=3000, step=50, unit="ms")
+    dwell_radius_px: int = setting(25, label="Dwell: counts as still within", min=5, max=100, step=1, unit="px",
+                                   help="Move farther than this to start a new dwell.")
     hand_lost_ms: int = setting(200, label="Hand lost after", min=50, max=2000, step=10, unit="ms",
                                 help="After this long without a hand, buttons are released and the cursor stops.")
 
@@ -187,6 +197,9 @@ class PauseSettings:
 @dataclass(frozen=True)
 class UISettings:
     show_hud: bool = setting(True, label="Show on-screen status (HUD)")
+    show_tutorial: bool = setting(True, label="Show the getting-started guide at start-up",
+                                  help="Turned off once you finish or close the guide. "
+                                       "The tray menu always has it.")
     hud_corner: str = setting("bottom_right", label="HUD position",
                               choices=("top_left", "top_right", "bottom_left", "bottom_right"))
 
