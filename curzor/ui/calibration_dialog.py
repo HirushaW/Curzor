@@ -78,20 +78,20 @@ class CalibrationDialog(QDialog):
 
     def _begin_step(self, i: int) -> None:
         self.step = i
-        self.step_start = time.monotonic()
+        self.step_start = time.perf_counter()
         self.text.setText(STEPS[i][0])
 
     def add_report(self, r: FrameReport) -> None:
         if self.step < 0 or not r.hands:
             return
-        elapsed = time.monotonic() - self.step_start
+        elapsed = time.perf_counter() - self.step_start
         if SETTLE_S <= elapsed <= SETTLE_S + SAMPLE_S:
             obs = max(r.hands, key=lambda h: h.score)
             f = HandFeatures.from_observation(obs, self.settings.camera.mirror)
             self.samples[STEPS[self.step][1]].append(f.anchor_norm(self.settings.cursor.anchor))
 
     def _tick(self) -> None:
-        elapsed = time.monotonic() - self.step_start
+        elapsed = time.perf_counter() - self.step_start
         self.bar.setValue(int(min(1.0, elapsed / (SETTLE_S + SAMPLE_S)) * 100))
         if elapsed < SETTLE_S + SAMPLE_S:
             return

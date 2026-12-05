@@ -70,7 +70,7 @@ class HandednessDialog(QDialog):
         self.apply_btn.setEnabled(False)
         self.start_btn.setEnabled(False)
         self.text.setText("Raise your RIGHT hand only and hold it still...")
-        self.step_start = time.monotonic()
+        self.step_start = time.perf_counter()
         self.sampling = True
         self.timer.start()
         self.sampling_changed.emit(True)
@@ -78,7 +78,7 @@ class HandednessDialog(QDialog):
     def add_report(self, r: FrameReport) -> None:
         if not self.sampling or not r.hands:
             return
-        elapsed = time.monotonic() - self.step_start
+        elapsed = time.perf_counter() - self.step_start
         if SETTLE_S <= elapsed <= SETTLE_S + SAMPLE_S:
             if len(r.hands) == 1:
                 self.labels.append(r.hands[0].handedness)  # the model's own label, before any swap
@@ -86,7 +86,7 @@ class HandednessDialog(QDialog):
                 self.two_hand_frames += 1
 
     def _tick(self) -> None:
-        elapsed = time.monotonic() - self.step_start
+        elapsed = time.perf_counter() - self.step_start
         self.bar.setValue(int(min(1.0, elapsed / (SETTLE_S + SAMPLE_S)) * 100))
         if elapsed < SETTLE_S + SAMPLE_S:
             return

@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
 from curzor.config import Settings
 from curzor.hand import HandFeatures
-from curzor.pipeline import FrameReport
+from curzor.pipeline import FrameReport, low_light_hint
 
 # MediaPipe hand skeleton
 CONNECTIONS = [
@@ -35,10 +35,14 @@ class PreviewWindow(QWidget):
         self.image.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.image.setMinimumSize(480, 360)
         self.info = QLabel("")
+        self.hint = QLabel("")
+        self.hint.setWordWrap(True)
+        self.hint.setStyleSheet("color: #b45309;")
         layout = QVBoxLayout(self)
         layout.addWidget(self.gesture)
         layout.addWidget(self.image, 1)
         layout.addWidget(self.info)
+        layout.addWidget(self.hint)
         self.resize(680, 560)
 
     def closeEvent(self, event) -> None:  # noqa: N802
@@ -53,6 +57,7 @@ class PreviewWindow(QWidget):
             self.gesture.setText("Tap: the cursor is held still")
         else:
             self.gesture.setText(f"{s.mode_title}: {s.gesture}")
+        self.hint.setText(low_light_hint(r.camera_fps))
         self.info.setText(
             f"Mode: {s.mode_title}   Gesture: {s.gesture}   Pose: {s.pose}   Hand: {s.handedness or '-'}   "
             + (f"Helper: {'yes' if s.helper_present else '-'}   " if s.two_hands else "")

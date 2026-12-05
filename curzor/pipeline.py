@@ -28,6 +28,16 @@ class FrameReport:
     latency_ms: float
     frame: np.ndarray | None = None
     hands: list[HandObservation] = field(default_factory=list)
+    camera_fps: float = 0.0  # new images the camera really delivers per second
+
+
+LOW_LIGHT_FPS = 20.0  # below this the webcam is usually stretching its exposure in dim light
+LOW_LIGHT_HINT = ("The camera sends only {fps:.0f} images a second, usually because the room is dim and it "
+                  "exposes longer. More light on your hand gives 30 and a smoother cursor.")
+
+
+def low_light_hint(camera_fps: float) -> str:
+    return LOW_LIGHT_HINT.format(fps=camera_fps) if 0 < camera_fps < LOW_LIGHT_FPS else ""
 
 
 ECO_AFTER_S = 3.0
@@ -157,7 +167,7 @@ class Pipeline:
         fps = 0.0
         tr = self.settings.tracking
         throttle = IdleThrottle(tr.eco_idle, tr.eco_idle_fps)
-        last = time.monotonic()
+        last = time.perf_counter()
         t0 = last
         while not stop.is_set() and not self._restart.is_set():
             if camera.error:
@@ -173,12 +183,13 @@ class Pipeline:
             # The engine uses capture time so gesture timing matches what the camera saw.
             status = self.engine.process(hands, cap_t)
             throttle.update(status.hand_present or status.helper_present, cap_t)
-            done = time.monotonic()
+            done = time.perf_counter()
             dt = done - last
             last = done
             if dt > 0:
                 fps = 0.9 * fps + 0.1 * (1.0 / dt) if fps else 1.0 / dt
-            report = FrameReport(status=status, fps=fps, latency_ms=(done - cap_t) * 1000.0, hands=hands)
+            report = FrameReport(status=status, fps=fps, latency_ms=(done - cap_t) * 1000.0, hands=hands,
+                                 camera_fps=getattr(camera, "camera_fps", 0.0))
             if self.want_frames:
                 report.frame = bgr
             self.on_report(report)

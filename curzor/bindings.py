@@ -223,7 +223,7 @@ class Dispatcher:
     """Events in, actions out. Not thread-safe: the engine calls it under its own lock."""
 
     def __init__(self, bindings: BindingSet, foreground_app: Callable[[], str | None] | None = None,
-                 clock: Callable[[], float] = time.monotonic) -> None:
+                 clock: Callable[[], float] = time.perf_counter) -> None:
         self.bindings = bindings
         self._fg = foreground_app
         self.profile_name = DEFAULT

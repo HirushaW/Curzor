@@ -25,7 +25,7 @@ class FakeCamera:
     def latest(self, after_seq, timeout=1.0):
         time.sleep(1 / 60)
         self.seq += 1
-        return self.seq, time.monotonic(), np.zeros((480, 640, 3), dtype=np.uint8)
+        return self.seq, time.perf_counter(), np.zeros((480, 640, 3), dtype=np.uint8)
 
     def close(self):
         self.closed = True

@@ -19,3 +19,16 @@ delivered 30 at 640x480. At 15 fps the cursor updates half as often and lags abo
 Tests: `tests/test_capture.py` (fast first driver kept, slow first loses and is closed, all slow
 keeps the fastest, failed opens skipped, no probe takes the first, the winner is remembered, Media Foundation
 first, the OpenCV variable set and a user value kept).
+
+## Findings on the laptop after v3.0 (fixed)
+
+- Media Foundation on this webcam hands out every image twice (the copy about 2 ms later, pixel-
+  identical), so counting reads showed 30 fps for 15 real images. Repeats are now not counted when
+  measuring (`same_image`, a sparse pixel sample) and are dropped before tracking, so they cost no
+  CPU and don't give the filter zero-length steps.
+- The real limit is light: with auto exposure in evening light the webcam sends 15 new images a
+  second; with a short exposure it sends 30 but too dark to track. When fewer than 20 new images a
+  second arrive, the camera view and the self-test say so and suggest more light on the hand.
+- `time.monotonic()` on Windows ticks in 15.6 ms steps: 186 of 446 frames had dt = 0, which the
+  1€ filter skips, and its speed estimate swung wildly. Every timestamp now uses
+  `time.perf_counter()` (a test keeps `monotonic` out of the code).

@@ -10,6 +10,7 @@ import logging
 import sys
 import threading
 import time
+from collections import deque
 
 import numpy as np
 
@@ -32,14 +33,25 @@ AUTO_ORDER = ("media_foundation", "directshow")  # Windows "auto": tried in this
 _chosen: dict[tuple, str] = {}  # (index, width, height, fps) -> backend that won the probe, this run
 
 
+def same_image(a: np.ndarray | None, b: np.ndarray | None) -> bool:
+    """True when b is a repeat of a. Some drivers hand out every image twice; a sparse sample of
+    pixels is enough to tell (a real new image always differs somewhere through sensor noise)."""
+    if a is None or b is None or a.shape != b.shape:
+        return False
+    return np.array_equal(a[::7, ::7], b[::7, ::7]) and np.array_equal(a[3::11, 5::11], b[3::11, 5::11])
+
+
 def measure_fps(cap, seconds: float = PROBE_S) -> float:
-    """Frames actually delivered per second (cameras often report 30 but send 15)."""
-    n, start = 0, time.monotonic()
-    while time.monotonic() - start < seconds:
+    """New images actually delivered per second (cameras often report 30 but send 15, and some
+    drivers send each image twice, so repeats are not counted)."""
+    n, start, prev = 0, time.perf_counter(), None
+    while time.perf_counter() - start < seconds:
         ok, frame = cap.read()
         if ok and frame is not None:
-            n += 1
-    elapsed = time.monotonic() - start
+            if not same_image(prev, frame):
+                n += 1
+            prev = frame
+    elapsed = time.perf_counter() - start
     return n / elapsed if elapsed > 0 else 0.0
 
 
@@ -83,6 +95,7 @@ class Camera:
         self._frame: np.ndarray | None = None
         self._frame_t = 0.0
         self._seq = 0
+        self._times: deque[float] = deque(maxlen=61)  # arrival times of the last new images
         self.error: str | None = None
         self.backend = ""
 
@@ -142,11 +155,23 @@ class Camera:
                 time.sleep(0.02)
                 continue
             failures = 0
+            if same_image(self._frame, frame):
+                continue  # a repeat of the last image: tracking it again only costs CPU
             with self._cond:
                 self._frame = frame
-                self._frame_t = time.monotonic()
+                self._frame_t = time.perf_counter()
+                self._times.append(self._frame_t)
                 self._seq += 1
                 self._cond.notify_all()
+
+    @property
+    def camera_fps(self) -> float:
+        """New images per second over the last couple of seconds (repeats not counted)."""
+        with self._cond:
+            ts = list(self._times)
+        if len(ts) < 2 or ts[-1] <= ts[0]:
+            return 0.0
+        return (len(ts) - 1) / (ts[-1] - ts[0])
 
     def latest(self, after_seq: int, timeout: float = 1.0) -> tuple[int, float, np.ndarray] | None:
         """Wait for a frame newer than ``after_seq``. Returns (seq, capture_time, BGR frame)."""
