@@ -21,7 +21,7 @@ import sys
 import threading
 from typing import Callable, Sequence
 
-from curzor.actions import Action, Button, ButtonDown, ButtonUp, Click, MoveTo, Scroll
+from curzor.actions import Action, Button, ButtonDown, ButtonUp, Click, KeyChord, MoveTo, Scroll, SystemCommand
 from curzor.cursor.mapper import Rect
 
 log = logging.getLogger(__name__)
@@ -43,6 +43,24 @@ MOUSEEVENTF_WHEEL = 0x0800
 MOUSEEVENTF_HWHEEL = 0x1000
 MOUSEEVENTF_VIRTUALDESK = 0x4000
 MOUSEEVENTF_ABSOLUTE = 0x8000
+
+KEYEVENTF_EXTENDEDKEY = 0x0001
+KEYEVENTF_KEYUP = 0x0002
+
+# Virtual-key codes for curzor.commands.KEY_NAMES; True = extended key.
+_VK: dict[str, tuple[int, bool]] = {
+    "ctrl": (0x11, False), "shift": (0x10, False), "alt": (0x12, False), "win": (0x5B, True),
+    "left": (0x25, True), "up": (0x26, True), "right": (0x27, True), "down": (0x28, True),
+    "home": (0x24, True), "end": (0x23, True), "pageup": (0x21, True), "pagedown": (0x22, True),
+    "insert": (0x2D, True), "delete": (0x2E, True), "backspace": (0x08, False), "tab": (0x09, False),
+    "enter": (0x0D, False), "escape": (0x1B, False), "space": (0x20, False), "printscreen": (0x2C, False),
+    "plus": (0xBB, False), "comma": (0xBC, False), "minus": (0xBD, False), "period": (0xBE, False),  # VK_OEM_*
+    "volume_mute": (0xAD, True), "volume_down": (0xAE, True), "volume_up": (0xAF, True),
+    "media_next": (0xB0, True), "media_previous": (0xB1, True), "media_stop": (0xB2, True),
+    "media_play_pause": (0xB3, True),
+    **{c: (ord(c.upper()), False) for c in "abcdefghijklmnopqrstuvwxyz0123456789"},
+    **{f"f{i}": (0x6F + i, False) for i in range(1, 25)},
+}
 
 SM_XVIRTUALSCREEN = 76
 SM_YVIRTUALSCREEN = 77
@@ -140,6 +158,18 @@ def mouse_input(dx: int = 0, dy: int = 0, data: int = 0, flags: int = 0) -> INPU
     return inp
 
 
+def key_input(name: str, up: bool) -> INPUT:
+    vk, extended = _VK[name]  # KeyError for an unknown name: raised before anything is sent
+    inp = INPUT()
+    inp.type = INPUT_KEYBOARD
+    inp.ki.wVk = vk
+    inp.ki.wScan = 0
+    inp.ki.dwFlags = (KEYEVENTF_EXTENDEDKEY if extended else 0) | (KEYEVENTF_KEYUP if up else 0)
+    inp.ki.time = 0
+    inp.ki.dwExtraInfo = 0
+    return inp
+
+
 def build_inputs(actions: Sequence[Action], screen: Rect) -> list[INPUT]:
     """Translate actions into INPUT structures (pure; testable on any OS)."""
     out: list[INPUT] = []
@@ -160,6 +190,12 @@ def build_inputs(actions: Sequence[Action], screen: Rect) -> list[INPUT]:
                 out.append(mouse_input(data=a.vertical, flags=MOUSEEVENTF_WHEEL))
             if a.horizontal:
                 out.append(mouse_input(data=a.horizontal, flags=MOUSEEVENTF_HWHEEL))
+        elif isinstance(a, KeyChord):
+            downs = [key_input(k, False) for k in a.keys]
+            ups = [key_input(k, True) for k in reversed(a.keys)]
+            out.extend(downs + ups)
+        elif isinstance(a, SystemCommand):
+            continue  # not input: SendInputSink hands it to the SystemRunner
         else:  # pragma: no cover - exhaustive over Action
             raise TypeError(f"unknown action {a!r}")
     return out
@@ -197,6 +233,15 @@ if IS_WINDOWS:
     _kernel32.CreateMutexW.restype = wintypes.HANDLE
     _kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
     _kernel32.CloseHandle.restype = wintypes.BOOL
+    _user32.GetForegroundWindow.argtypes = ()
+    _user32.GetForegroundWindow.restype = wintypes.HWND
+    _user32.GetWindowThreadProcessId.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.DWORD))
+    _user32.GetWindowThreadProcessId.restype = wintypes.DWORD
+    _kernel32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    _kernel32.OpenProcess.restype = wintypes.HANDLE
+    _kernel32.QueryFullProcessImageNameW.argtypes = (wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR,
+                                                     ctypes.POINTER(wintypes.DWORD))
+    _kernel32.QueryFullProcessImageNameW.restype = wintypes.BOOL
 
 
 def _require_windows() -> None:
@@ -260,15 +305,46 @@ def enable_per_monitor_dpi_awareness() -> str:
     return "unaware"
 
 
+PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+
+
+def foreground_exe() -> str | None:
+    """File name (e.g. 'powerpnt.exe') of the app owning the foreground window, or None."""
+    _require_windows()
+    hwnd = _user32.GetForegroundWindow()
+    if not hwnd:
+        return None
+    pid = wintypes.DWORD(0)
+    _user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    if not pid.value:
+        return None
+    h = _kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid.value)
+    if not h:
+        return None  # e.g. an elevated app: we can't see it, and can't control it either
+    try:
+        buf = ctypes.create_unicode_buffer(1024)
+        size = wintypes.DWORD(len(buf))
+        if not _kernel32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)):
+            return None
+        return buf.value.rsplit("\\", 1)[-1].lower()
+    finally:
+        _kernel32.CloseHandle(h)
+
+
 class SendInputSink:
     """Performs actions with SendInput. Logs (once) when input is being blocked."""
 
-    def __init__(self, screen: Callable[[], Rect] = virtual_screen) -> None:
+    def __init__(self, screen: Callable[[], Rect] = virtual_screen, system=None) -> None:
         _require_windows()
         self._screen = screen
+        self._system = system  # SystemRunner for SystemCommand actions (lock, launch, brightness)
         self._warned_blocked = False
 
     def send(self, actions: Sequence[Action]) -> None:
+        if self._system is not None:
+            for a in actions:
+                if isinstance(a, SystemCommand):
+                    self._system.run(a)
         inputs = build_inputs(actions, self._screen())
         if not inputs:
             return

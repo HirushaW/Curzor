@@ -7,7 +7,7 @@ import time
 
 import pytest
 
-from curzor.actions import Button, ButtonDown, ButtonUp, Click, MoveTo, Scroll
+from curzor.actions import Button, ButtonDown, ButtonUp, Click, KeyChord, MoveTo, Scroll, SystemCommand
 from curzor.cursor.mapper import Rect
 from curzor.platform_win import win32 as w
 
@@ -120,3 +120,45 @@ def test_windows_hotkey_thread_starts_and_stops():
     t.start()
     t.stop()
     assert not t.is_alive()
+
+
+def _keys(inputs):
+    return [(i.type, i.ki.wVk, i.ki.dwFlags) for i in inputs]
+
+
+def test_key_chord_presses_in_order_and_releases_in_reverse():
+    inputs = w.build_inputs([KeyChord(("ctrl", "shift", "t"))], SCREEN)
+    K, UP = w.INPUT_KEYBOARD, w.KEYEVENTF_KEYUP
+    assert _keys(inputs) == [(K, 0x11, 0), (K, 0x10, 0), (K, 0x54, 0),
+                             (K, 0x54, UP), (K, 0x10, UP), (K, 0x11, UP)]
+
+
+def test_extended_keys_carry_the_extended_flag():
+    inputs = w.build_inputs([KeyChord(("win", "left")), KeyChord(("volume_up",))], SCREEN)
+    E, UP = w.KEYEVENTF_EXTENDEDKEY, w.KEYEVENTF_KEYUP
+    assert [(v, f) for _t, v, f in _keys(inputs)] == [
+        (0x5B, E), (0x25, E), (0x25, E | UP), (0x5B, E | UP), (0xAF, E), (0xAF, E | UP)]
+
+
+def test_every_key_name_has_a_virtual_key_and_chords_balance():
+    from curzor.commands import KEY_NAMES
+
+    for name in KEY_NAMES:
+        ins = w.build_inputs([KeyChord((name,))], SCREEN)
+        assert len(ins) == 2 and ins[0].ki.wVk == ins[1].ki.wVk != 0, name
+        assert not ins[0].ki.dwFlags & w.KEYEVENTF_KEYUP and ins[1].ki.dwFlags & w.KEYEVENTF_KEYUP
+
+
+def test_system_commands_are_not_input():
+    assert w.build_inputs([SystemCommand("lock")], SCREEN) == []
+
+
+def test_unknown_key_name_raises_before_anything_is_sent():
+    with pytest.raises(KeyError):
+        w.build_inputs([KeyChord(("ctrl", "nosuchkey"))], SCREEN)
+
+
+def test_punctuation_keys_use_the_oem_virtual_keys():
+    inputs = w.build_inputs([KeyChord(("plus",)), KeyChord(("minus",)), KeyChord(("comma",)), KeyChord(("period",))],
+                            SCREEN)
+    assert [v for _t, v, f in _keys(inputs) if not f & w.KEYEVENTF_KEYUP] == [0xBB, 0xBD, 0xBC, 0xBE]
