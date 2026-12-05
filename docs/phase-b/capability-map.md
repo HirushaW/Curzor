@@ -14,8 +14,8 @@ one below gets its own small spec, plan and PR, built in the order shown.
 | bindings | Gesture → action table, profiles, per-app auto switch (foreground exe), editable in Settings, saved in bindings.json next to settings.json (built) | finger-pinches |
 | actions-system | Command actions: volume step + knob (Windows volume keys; pycaw dropped), brightness (WMI; DDC/CI deferred, logged when unsupported), media keys, window management, launch app/file/URL, with cooldowns and confirmation for risky ones (close window, lock) (built) | bindings |
 | motion-gestures | Swipes and knob (rotate) controls as gesture events | two-hands |
-| mode-menu | Mode manager UI: radial menu opened by the helper hand (default: hold open 0.6 s), mode always shown in HUD | bindings, motion-gestures |
-| presenter | Presenter mode: next / previous slide, laser pointer, blank screen | mode-menu, actions-system |
+| mode-menu | Mode manager UI: radial menu opened by the helper hand (default: hold open 0.6 s), mode always shown in HUD (built; chosen with a fist instead of a pinch) | bindings, motion-gestures |
+| presenter | Presenter mode: next / previous slide, laser pointer, blank screen (built; the pointer is the mouse pointer, blank = `b` binding) | mode-menu, actions-system |
 
 Build order: two-hands → finger-pinches, motion-gestures → bindings → actions-system → mode-menu → presenter
 

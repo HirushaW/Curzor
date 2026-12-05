@@ -17,8 +17,10 @@ from curzor.bindings import BindingSet, Dispatcher
 from curzor.config import Settings
 from curzor.cursor.mapper import Rect
 from curzor.cursor_mode import CursorMode
+from curzor.presenter_mode import PresenterMode
 from curzor.gestures.finger_pinch import FingerEvent, FingerPinches
 from curzor.gestures.motion import MotionEvent, MotionGestures
+from curzor.gestures.mode_menu import ModeMenu
 from curzor.gestures.pause import PauseGesture
 from curzor.gestures.pose import Pose, PoseStabilizer, classify_pose
 from curzor.hand import HandFeatures, HandObservation
@@ -26,6 +28,7 @@ from curzor.modes import FrameContext, ModeManager
 from curzor.roles import RoleTracker
 
 log = logging.getLogger(__name__)
+PRESENTER_PROFILE = "Presenter"  # bindings profile used in Presenter mode, whatever app is in front
 
 
 @dataclass(frozen=True)
@@ -45,6 +48,9 @@ class EngineStatus:
     last_motion: str = ""        # motion-gestures: last swipe/knob for 1 s, e.g. "swipe left"
     command_prompt: str = ""     # bindings: e.g. "Repeat to close window"
     profile: str = ""            # bindings: active profile name
+    menu_open: bool = False      # mode menu: open, the highlighted item, and the opening hold 0..1
+    menu_highlight: str = ""
+    menu_progress: float = 0.0
     dominant_index: int = -1     # position of each role's hand in this frame's observations
     helper_index: int = -1
 
@@ -118,8 +124,11 @@ class Engine:
         self.pause_gesture = PauseGesture(settings.pause)
         tr = settings.tracking
         self.roles = RoleTracker(tr.dominant_hand.capitalize(), g.hand_lost_ms / 1000.0) if tr.two_hands else None
-        cursor = CursorMode(settings, self._double_click_ms(), self._cursor_pos)
-        self.modes = ModeManager({"cursor": cursor}, initial=initial)
+        self.menu = (ModeMenu(g.mode_menu_hold_ms, settings.pause.still_max)
+                     if g.mode_menu and tr.two_hands else None)
+        dbl = self._double_click_ms()
+        self.modes = ModeManager({"cursor": CursorMode(settings, dbl, self._cursor_pos),
+                                  "presenter": PresenterMode(settings, dbl, self._cursor_pos)}, initial=initial)
 
     # ------------------------------------------------------------------ control
     def update_settings(self, settings: Settings) -> None:
@@ -164,6 +173,14 @@ class Engine:
                 self.dispatcher.bindings = bindings
                 self.dispatcher.reset()
 
+    def set_mode(self, name: str, t: float | None = None) -> None:
+        """Switch to a mode by name (tray menu). Choosing a mode while paused also resumes."""
+        with self._lock:
+            if name not in self.modes.modes:
+                raise KeyError(name)
+            if name != self.modes.current_name:
+                self._change_mode(name, self._last_t if t is None else t)
+
     def set_paused(self, paused: bool, t: float | None = None) -> None:
         with self._lock:
             if paused != self.modes.paused:
@@ -193,9 +210,16 @@ class Engine:
                     self._rebuild(self._pending)  # nothing is held now, so apply it
 
     def _toggle(self, t: float) -> None:
-        actions = self.modes.toggle_pause(t)
+        self._after_switch(self.modes.toggle_pause(t))
+
+    def _change_mode(self, name: str, t: float) -> None:
+        self._after_switch(self.modes.switch(name, t))
+
+    def _after_switch(self, actions: list[Action]) -> None:
         self._send(actions)
         self.sink.release_all()
+        if self.menu is not None:
+            self.menu.close()  # not reset(): the fist that chose a mode must not become knob steps
         self.stabilizer.reset()
         self.helper_stabilizer.reset()
         if self.dispatcher is not None:
@@ -255,6 +279,13 @@ class Engine:
             self.helper_stabilizer.reset()
             helper_pose = Pose.NONE
 
+        choice = None
+        if self.menu is not None:
+            if self.modes.paused:
+                self.menu.reset()
+            else:
+                choice = self.menu.update(helper, helper_pose, t)
+
         events = self._queued_events
         self._queued_events = []
         if self.pinches and not self.modes.paused:  # (motion gestures follow below)
@@ -265,6 +296,8 @@ class Engine:
             if moved:
                 self._last_motion = (moved[-1].kind.replace("_", " "), t)
             events += moved
+        if self.menu is not None and self.menu.blocking:  # the helper is driving the menu
+            events = [e for e in events if e.role != "helper" or getattr(e, "kind", "") == "cancel"]
         self.last_events = tuple(events)
 
         if lost:
@@ -277,8 +310,16 @@ class Engine:
         ctx = FrameContext(t=t, hand=hand, pose=pose, lost=lost, screen=self._screen(), other_hands=others,
                            helper=helper, helper_pose=helper_pose, events=self.last_events)
         self._send(self.modes.current.update(ctx))
-        if self.dispatcher is not None and not self.modes.paused and self.modes.current_name == "cursor":
-            self._send(self.dispatcher.handle(self.last_events, t))
+        menu_open = self.menu is not None and self.menu.open
+        if self.dispatcher is not None and not menu_open:
+            if self.modes.current_name == "cursor":
+                self._send(self.dispatcher.handle(self.last_events, t))
+            elif self.modes.current_name == "presenter":
+                self._send(self.dispatcher.handle(self.last_events, t, profile=PRESENTER_PROFILE))
+        if choice == "pause":
+            self._toggle(t)
+        elif choice is not None and choice != self.modes.current_name:
+            self._change_mode(choice, t)
         if lost:
             self.sink.release_all()
 
@@ -301,6 +342,9 @@ class Engine:
             helper_pinch=self.pinches["helper"].held or "" if self.pinches else "",
             command_prompt=self.dispatcher.prompt if self.dispatcher is not None else "",
             profile=self.dispatcher.profile_name if self.dispatcher is not None else "",
+            menu_open=menu_open and self.menu is not None and self.menu.open,
+            menu_highlight=self.menu.highlight if self.menu is not None else "",
+            menu_progress=self.menu.progress(t) if self.menu is not None and not self.modes.paused else 0.0,
             last_motion=self._last_motion[0] if self._last_motion and t - self._last_motion[1] <= 1.0 else "",
             dominant_index=_index_of(feats, hand),
             helper_index=_index_of(feats, helper),

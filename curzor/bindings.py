@@ -227,7 +227,11 @@ class Dispatcher:
             self.profile_name = name if name in self.bindings.profiles else DEFAULT
         return self.profile_name
 
-    def handle(self, events: Iterable[Any], t: float) -> list[Action]:
+    def handle(self, events: Iterable[Any], t: float, profile: str | None = None) -> list[Action]:
+        """``profile`` forces a profile (Presenter mode); it falls back to Default if it doesn't exist."""
+        if profile is not None:
+            self.profile_name = profile if profile in self.bindings.profiles else DEFAULT
+            self._fg_checked = None  # back in Cursor mode, look at the foreground app again
         if self._pending is not None and t - self._pending[1] > CONFIRM_S:
             self._pending, self.prompt = None, ""
         out: list[Action] = []
@@ -235,7 +239,7 @@ class Dispatcher:
             trig = trigger_of(ev)
             if trig is None:
                 continue
-            b = self.bindings.lookup(self._profile(t), trig)
+            b = self.bindings.lookup(self.profile_name if profile is not None else self._profile(t), trig)
             if b is None:
                 continue
             spec = COMMANDS[b.command]

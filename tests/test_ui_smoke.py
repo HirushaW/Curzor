@@ -363,3 +363,52 @@ def test_bindings_dialog_argument_field_follows_the_command(app):
     assert not edit.isEnabled() and edit.text() == ""
     dlg.save()
     assert dlg.problem_label.text() == "Saved."
+
+
+# ------------------------------------------------------------------ mode menu and Presenter (Phase B)
+def test_mode_menu_overlay_follows_engine_state(app):
+    from curzor.ui.mode_menu_overlay import ModeMenuOverlay
+
+    ov = ModeMenuOverlay()
+    ov.show_state(False, "")
+    assert not ov.isVisible()
+    ov.show_state(True, "presenter")
+    assert ov.isVisible() and ov.highlight == "presenter"
+    ov.grab()  # paints without errors
+    ov.show_state(True, "")
+    assert ov.highlight == ""
+    ov.show_state(False, "")
+    assert not ov.isVisible()
+
+
+def test_controller_mode_submenu_and_overlay(app, tmp_path):
+    from curzor import paths
+    from curzor.ui.controller import Controller
+
+    c = Controller(app, Settings(), tmp_path / "settings.json", paths.model_path(), dry_run=True)
+    assert [a.text() for a in c.mode_actions.values()] == ["Cursor", "Presenter"]
+    c.mode_actions["presenter"].trigger()
+    assert c.engine.modes.current_name == "presenter"
+    c._on_mode_changed("presenter")
+    assert c.mode_actions["presenter"].isChecked() and not c.mode_actions["cursor"].isChecked()
+    assert c.hud.mode == "Presenter"
+    st = EngineStatus("presenter", "Presenter", "Move", True, "other", 0.0, "Right",
+                      menu_open=True, menu_highlight="cursor")
+    c._on_report(FrameReport(status=st, fps=30.0, latency_ms=40.0))
+    assert c.menu_overlay.isVisible() and c.menu_overlay.highlight == "cursor"
+    c._on_report(report(False))
+    assert not c.menu_overlay.isVisible()
+    c.mode_actions["cursor"].trigger()
+    assert c.engine.modes.current_name == "cursor"
+    c.mode_actions["cursor"].trigger()  # clicking the ticked mode again keeps it ticked
+    assert c.mode_actions["cursor"].isChecked() and not c.mode_actions["presenter"].isChecked()
+    c.shutdown()
+
+
+def test_hud_shows_menu_opening_progress(app):
+    from curzor.ui.hud import Hud
+
+    hud = Hud()
+    st = EngineStatus("cursor", "Cursor", "Move", True, "other", 0.0, "Right", menu_progress=0.5)
+    hud.show_report(FrameReport(status=st, fps=30.0, latency_ms=40.0))
+    assert hud.progress == 0.5

@@ -32,7 +32,7 @@ hotkey thread: Ctrl+Alt+H (platform_win/win32.py)
 | B: two hands (built, [phase-b/two-hands.md](phase-b/two-hands.md)) | `roles.RoleTracker` names the dominant and the helper hand when two-hand mode is on; modes get the helper as `FrameContext.helper` |
 | B: finger pinches, swipes, knob (built) | `FingerPinches` and `MotionGestures` add `FingerEvent` / `MotionEvent` values to `FrameContext.events`; they send no input |
 | B: bindings and commands (built, [phase-b/bindings-and-commands.md](phase-b/bindings-and-commands.md)) | `bindings.Dispatcher` turns events into `KeyChord` / `SystemCommand` actions in Cursor mode only; profiles live in `bindings.json` next to `settings.json` |
-| B: modes, radial menu, Command/Presenter | New `Mode` subclasses registered in `ModeManager`; `exit()` must release what it holds |
+| B: mode menu and Presenter (built, [phase-b/mode-menu-and-presenter.md](phase-b/mode-menu-and-presenter.md)) | `gestures/mode_menu.ModeMenu` reads the helper hand and returns a choice; `PresenterMode` wraps `CursorMode` and turns its clicks into slide keys. More modes are new `Mode` subclasses registered in `ModeManager`; `exit()` must release what it holds |
 | C: taught poses, air-drawn shapes | New recognisers next to `gestures/pose.py`, fed the same `HandFeatures` |
 | D: keyboard / writing | `KEYBDINPUT` is already defined in `win32.py`; a Keyboard mode emits key actions |
 | profiles | `Settings` is immutable and versioned (`schema_version`), so a profile is just another settings file |

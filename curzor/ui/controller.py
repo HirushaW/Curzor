@@ -23,12 +23,14 @@ from curzor.ui.calibration_dialog import CalibrationDialog
 from curzor.ui.handedness_dialog import HandednessDialog
 from curzor.ui.hud import Hud
 from curzor.ui.icons import make_icon
+from curzor.ui.mode_menu_overlay import ModeMenuOverlay
 from curzor.ui.preview import PreviewWindow
 from curzor.ui.settings_dialog import SettingsDialog
 
 log = logging.getLogger(__name__)
 IS_WINDOWS = sys.platform == "win32"
 HOTKEY_TEXT = "Ctrl+Alt+H"
+MODE_TITLES = {"cursor": "Cursor", "presenter": "Presenter", "paused": "Paused"}
 
 
 class Bridge(QObject):
@@ -91,6 +93,7 @@ class Controller(QObject):
         self.bridge.mode_changed.connect(self._on_mode_changed)
 
         self.hud = Hud(settings.ui.hud_corner)
+        self.menu_overlay = ModeMenuOverlay()
         self.preview: PreviewWindow | None = None
         self.settings_dialog: SettingsDialog | None = None
         self.calibration: CalibrationDialog | None = None
@@ -120,6 +123,17 @@ class Controller(QObject):
         self.camera_action = QAction("Turn camera off", menu)
         self.camera_action.triggered.connect(self.toggle_camera)
         menu.addAction(self.camera_action)
+        mode_menu = menu.addMenu("Mode")
+        self.mode_actions: dict[str, QAction] = {}
+        for name, title in MODE_TITLES.items():
+            if name == "paused":
+                continue
+            act = QAction(title, mode_menu)
+            act.setCheckable(True)
+            act.setChecked(name == "cursor")
+            act.triggered.connect(lambda _checked=False, n=name: self.set_mode(n))
+            mode_menu.addAction(act)
+            self.mode_actions[name] = act
         menu.addSeparator()
         menu.addAction("Camera preview", self.show_preview)
         menu.addAction("Settings...", self.show_settings)
@@ -168,6 +182,7 @@ class Controller(QObject):
             self.calibration.add_report(r)
         if self.handedness is not None and self.handedness.isVisible():
             self.handedness.add_report(r)
+        self.menu_overlay.show_state(r.status.menu_open, r.status.menu_highlight)
         self.status_action.setText(f"{r.status.mode_title}: {r.status.gesture}  ({r.fps:.0f} fps)")
 
     def _on_error(self, message: str) -> None:
@@ -181,7 +196,12 @@ class Controller(QObject):
         paused = mode == "paused"
         self.tray.setIcon(make_icon("paused" if paused else "active"))
         self.pause_action.setText(f"{'Resume' if paused else 'Pause'} ({HOTKEY_TEXT})")
-        self.hud.show_message("Paused" if paused else "Cursor", "Paused" if paused else "Resumed")
+        for name, act in self.mode_actions.items():
+            act.setChecked(name == mode)
+        title = MODE_TITLES.get(mode, mode.title())
+        self.hud.show_message(title, "Paused" if paused else f"{title} mode")
+        if paused:
+            self.menu_overlay.show_state(False, "")
 
     def _tray_activated(self, reason: QSystemTrayIcon.ActivationReason) -> None:
         if reason == QSystemTrayIcon.ActivationReason.Trigger:
@@ -190,6 +210,12 @@ class Controller(QObject):
     # ------------------------------------------------------------------ actions
     def toggle_pause(self) -> None:
         self.engine.toggle_pause()
+
+    def set_mode(self, name: str) -> None:
+        self.engine.set_mode(name)
+        current = self.engine.modes.current_name  # a click on the current mode must leave it ticked
+        for n, act in self.mode_actions.items():
+            act.setChecked(n == current)
 
     def toggle_camera(self) -> None:
         if self.pipeline.running:
@@ -286,6 +312,9 @@ class Controller(QObject):
             "Move: open hand. Click: thumb + index pinch. Drag: hold the pinch. Right click: thumb + middle pinch. "
             "Scroll: index + middle up, move hand. Clutch: fist. Pause: hold an open, spread hand still, "
             f"or press {HOTKEY_TEXT}.\n\n"
+            "Two-hand mode: hold your other hand open and still for the mode menu (Cursor, Presenter, Pause); "
+            "move it toward a mode and make a fist. In Presenter mode, thumb + index is next slide and "
+            "thumb + middle is previous slide.\n\n"
             "Windows does not let Curzor control windows that run as administrator.")
 
     def apply_settings(self, settings: Settings) -> None:
@@ -316,4 +345,5 @@ class Controller(QObject):
             if self._save_timer.isActive():
                 self._save_timer.stop()
                 self._save()
+            self.menu_overlay.hide()
             self.tray.hide()

@@ -2,7 +2,7 @@
 
 ## Automated (runs in CI on every push)
 
-`python -m pytest` — 357 tests on any OS, plus 4 that run only on Windows:
+`python -m pytest` — 401 tests on any OS, plus 4 that run only on Windows:
 
 | Area | What is checked |
 |---|---|
@@ -20,6 +20,7 @@
 | Two-hand mode (Phase B) | Role decisions (labels, flicker, same label twice, drop-outs, correction), helper hand never acts, drags survive the helper and are released when the dominant hand leaves, left/right calibration, 25 random two-hand sequences. Hands-on steps: [phase-b/two-hands.md](phase-b/two-hands.md) |
 | Finger pinches, swipes, knob (Phase B) | Each finger on each hand, clear-winner rule, tap vs hold, cursor-hand ring/little pinches never click, swipe directions, slow/diagonal/return movements ignored, knob steps and wobble, cancels on pause, settings change and shutdown |
 | Bindings and commands (Phase B) | Trigger names, reserved click pinches refused, every command's key chord (checked against the real `INPUT` structs), unsafe launch targets and bad shortcuts refused, per-app profiles with fallback, risky commands need a repeat within 2 s then a 1.5 s cooldown, hostile/corrupt `bindings.json`, nothing runs while paused or in other modes, the bindings editor (edit, add, remove, profiles, apps, problems block Save) |
+| Mode menu and Presenter (Phase B) | Menu opens only for a still, open helper hand and never while paused; each direction + fist chooses; cancel, centre, timeout, hand loss and pause change nothing; helper events and bindings are dropped while it is open; the choosing fist never becomes knob steps; Presenter pinches are slide keys and never mouse buttons, Presenter profile in any app; 20 random sequences |
 
 The Windows CI job also: runs the Windows-only tests (real `SendInput` → `GetCursorPos` round trip, hotkey thread, single-instance mutex, screen metrics), builds the PyInstaller app, runs `Curzor.exe --self-test`, compiles `CurzorSetup.exe` with Inno Setup 7, **installs it silently, self-tests the installed copy, and uninstalls it**. The installer is uploaded as a build artifact.
 
@@ -75,5 +76,17 @@ With two-hand mode, finger pinches and swipes on (the Default profile is already
 5. Bind *Brightness up/down* and check the laptop screen changes (the log says so if WMI has no brightness control).
 6. Open PowerPoint and start a slide show: the HUD shows "Presenter", and helper swipes change slides.
 7. Bind *Open app, file or URL* to `notepad.exe`: Notepad opens once per gesture.
+
+### Mode menu and Presenter mode (Phase B, Settings → Gestures → *Mode menu (helper hand)*)
+
+1. With two-hand mode on, hold your left hand open and still: after about 0.6 s a menu appears in
+   the middle of the screen. Move the hand right until *Presenter* lights up, then make a fist.
+   The HUD says "Presenter".
+2. In a slide show, pinch thumb + index to go forward and thumb + middle to go back, 20 times
+   each. Count misses and double steps. Nothing on the slide is ever clicked.
+3. Open the menu again, move up to *Cursor*, make a fist and keep it while turning the hand: the
+   volume must not change.
+4. Open the menu and wait 4 s, or drop the hand: it closes and nothing changes.
+5. Count how often the menu opens when you didn't mean it to over 10 minutes of normal use (target: none).
 
 Report anything off together with `%APPDATA%\Curzor\curzor.log`.
