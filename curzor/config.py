@@ -61,13 +61,15 @@ class CameraSettings:
 
 @dataclass(frozen=True)
 class TrackingSettings:
-    num_hands: int = setting(1, label="Hands to track", min=1, max=2, step=1,
-                             help="v1.0 controls the cursor with one hand. Tracking two costs more CPU.")
+    two_hands: bool = setting(False, label="Track two hands",
+                              help="Your dominant hand drives the cursor and the other one is the helper. "
+                                   "Uses more CPU; leave off for one-hand use (eco).")
     min_detection_confidence: float = setting(0.5, label="Detection confidence", min=0.1, max=0.95, step=0.05)
     min_presence_confidence: float = setting(0.5, label="Presence confidence", min=0.1, max=0.95, step=0.05)
     min_tracking_confidence: float = setting(0.5, label="Tracking confidence", min=0.1, max=0.95, step=0.05)
-    control_hand: str = setting("any", label="Controlling hand", choices=("any", "right", "left"),
-                                help="Which hand drives the cursor when two are visible.")
+    dominant_hand: str = setting("right", label="Cursor hand", choices=("right", "left"),
+                                 help="With two hands visible this one drives the cursor. "
+                                      "With one hand visible, that hand always does.")
     swap_handedness: bool = setting(False, label="Swap left/right labels",
                                     help="Turn on if Curzor mixes up your left and right hand.")
 
@@ -220,6 +222,8 @@ class Settings:
             raw = data.get(name, {})
             if not isinstance(raw, dict):
                 raw = {}
+            if name == "tracking":
+                raw = _migrate_tracking(raw)
             kwargs = {}
             for f in fields(group_cls):
                 if f.name in raw:
@@ -229,6 +233,19 @@ class Settings:
                         log.warning("Ignoring invalid setting %s.%s=%r", name, f.name, raw[f.name])
             groups[name] = group_cls(**kwargs)
         return _fix_invariants(cls(**groups))
+
+
+def _migrate_tracking(raw: dict[str, Any]) -> dict[str, Any]:
+    """v1.0 files had num_hands (1/2) and control_hand (any/right/left)."""
+    raw = dict(raw)
+    if "two_hands" not in raw and "num_hands" in raw:
+        try:
+            raw["two_hands"] = int(raw["num_hands"]) >= 2
+        except (TypeError, ValueError):
+            pass
+    if "dominant_hand" not in raw and raw.get("control_hand") in ("left", "right", "any"):
+        raw["dominant_hand"] = "left" if raw["control_hand"] == "left" else "right"
+    return raw
 
 
 def _field_default(f: Any) -> Any:

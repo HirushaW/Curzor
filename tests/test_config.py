@@ -75,3 +75,24 @@ def test_invariants_repaired():
 def test_with_value_rejects_bad_type():
     with pytest.raises((TypeError, ValueError)):
         Settings().with_value("cursor", "mapping", "warp")
+
+
+def test_two_hand_defaults():
+    s = Settings()
+    assert s.tracking.two_hands is False
+    assert s.tracking.dominant_hand == "right"
+
+
+def test_old_num_hands_and_control_hand_migrate():
+    s = Settings.from_dict({"tracking": {"num_hands": 2, "control_hand": "left"}})
+    assert s.tracking.two_hands is True and s.tracking.dominant_hand == "left"
+    s = Settings.from_dict({"tracking": {"num_hands": 1, "control_hand": "any"}})
+    assert s.tracking.two_hands is False and s.tracking.dominant_hand == "right"
+    s = Settings.from_dict({"tracking": {"control_hand": "right"}})
+    assert s.tracking.dominant_hand == "right"
+
+
+def test_new_keys_win_over_old_ones():
+    s = Settings.from_dict({"tracking": {"num_hands": 2, "two_hands": False, "control_hand": "left",
+                                         "dominant_hand": "right"}})
+    assert s.tracking.two_hands is False and s.tracking.dominant_hand == "right"

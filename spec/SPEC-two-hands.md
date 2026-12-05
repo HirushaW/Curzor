@@ -1,6 +1,6 @@
 # Spec: two-hands (Phase B, module 1) — V1
 
-Status: proposed. Module `two-hands` in [capability-map.md](capability-map.md). No code until approved.
+Status: approved 4 Dec 2026 (plan defaults); implemented in PR 4. Module `two-hands` in [capability-map.md](capability-map.md). No code until approved.
 
 ## Objective
 Let Curzor follow two hands at once and give each a fixed role: the **dominant** hand drives the
@@ -27,7 +27,11 @@ That setting is also the eco option.
 3. **The engine** passes the helper to modes as `FrameContext.helper` (`HandFeatures | None`) and
    `FrameContext.helper_pose` (a stabilised `Pose`). `other_hands` is removed. `EngineStatus` gains
    `helper_present` and `helper_pose`. The pause gesture stays on the dominant hand only.
-4. **Safety.** Losing or gaining the helper hand never changes cursor state. A drag in progress
+4. **Safety.** A lone hand seen right after two hands is matched to the nearer of the two
+   previous wrists (added during implementation). So the helper can't take over the cursor
+   because the dominant hand was missed for a frame. Once the dominant hand counts as lost
+   (`hand_lost_ms`), a lone hand becomes dominant again.
+   Also: Losing or gaining the helper hand never changes cursor state. A drag in progress
    survives the helper appearing, disappearing or flickering.
 5. **"Raise your right hand" check.** This is a short dialog in Settings and in the tray menu. The
    user shows only their right hand for 1.5 s. If the model labels it "Left" in at least 80 % of the
@@ -62,9 +66,10 @@ anything under `curzor/` except `curzor/ui/`, and timing from the frame capture 
 - Synthetic hands from `tests/handgen.py`, with a label and position given per hand. There are tests
   for label swap flicker, same-label pairs, one hand to two hands and back, and a drag while the
   helper appears and disappears.
-- Real-model check: two real hands from `tests/fixtures/` composed into one frame, run through
-  the real tracker with `num_hands=2`. Both are found with distinct labels. (This is skipped if
-  mediapipe can't load.)
+- Real-model check: *changed during implementation.* The repo has real landmarks but no
+  photos, so a composed two-hand image can't be built offline. The real tracker already runs
+  with `num_hands=2` in tests and in `--self-test`. Real two-hand labelling is checked in the
+  hands-on test (docs/TESTING.md, "Two hands").
 - The 25-seed engine fuzz is extended with a random helper hand, and the no-stuck-button invariant still holds.
 - Settings migration tests cover old files with `num_hands` and `control_hand`.
 - Windows CI: the full suite, plus a self-test that runs the tracker with 2 hands.
@@ -85,6 +90,11 @@ anything under `curzor/` except `curzor/ui/`, and timing from the frame capture 
 6. The handedness check offers the swap when ≥ 80 % of its frames are labelled the wrong way.
 7. On Hirusha's laptop: ≥ 20 fps with two hands visible. This is measured in the hands-on test
    and can't be verified in CI, so it is reported as unverified until then.
+
+## Changes from v1.0 behaviour
+- v1.0's strict "Controlling hand: right/left" mode, which ignored the other hand completely
+  even when it was alone, is gone. A lone hand always drives the cursor (unless it is the helper
+  right after two hands were seen). Old settings migrate to `dominant_hand`.
 
 ## Out of scope (deferred)
 - Any action from the helper hand: these come in `finger-pinches`, `motion-gestures` and `mode-menu`.

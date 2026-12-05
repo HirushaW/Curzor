@@ -155,6 +155,7 @@ class TestArea(QWidget):
 class SettingsDialog(QDialog):
     settings_changed = Signal(object)
     calibrate_requested = Signal()
+    handedness_requested = Signal()
 
     def __init__(self, settings: Settings) -> None:
         super().__init__()
@@ -225,6 +226,10 @@ class SettingsDialog(QDialog):
         if group == "cursor":
             btn = QPushButton("Calibrate the active region...")
             btn.clicked.connect(self.calibrate_requested.emit)
+            form.addRow("", btn)
+        if group == "tracking":
+            btn = QPushButton("Check left and right hands...")
+            btn.clicked.connect(self.handedness_requested.emit)
             form.addRow("", btn)
         scroll = QScrollArea()
         scroll.setWidget(inner)

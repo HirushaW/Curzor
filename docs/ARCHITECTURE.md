@@ -1,9 +1,10 @@
-# Curzor architecture (v1.0)
+# Curzor architecture (v1.0, plus Phase B work in progress)
 
 ```
 camera thread ──newest frame──▶ pipeline thread ──────────────────────────────▶ SendInput
  (capture.py)                   tracker.py  → HandObservation (21 landmarks)
-                                engine.py   → HandFeatures (hand.py), pose (gestures/pose.py),
+                                engine.py   → HandFeatures (hand.py), roles (roles.py: dominant
+                                              hand + helper hand), pose (gestures/pose.py),
                                               pause gesture (gestures/pause.py)
                                             → ModeManager (modes.py) → active Mode
                                               CursorMode (cursor_mode.py): pinch, scroll,
@@ -14,6 +15,8 @@ hotkey thread: Ctrl+Alt+H (platform_win/win32.py)
 ```
 
 ## Rules the code follows
+
+0. **Two hands (Phase B, `spec/SPEC-two-hands.md`).** With *Track two hands* on, `roles.py` decides which hand drives the cursor (the dominant hand) and which is the helper. Roles follow the physical hand, not a flickering left/right label. The helper reaches modes as `FrameContext.helper` / `helper_pose` and sends no input yet. A lone hand right after two were seen is matched to the nearer of the two, so the helper never takes over the cursor because the dominant hand was missed for a frame.
 
 1. **Only `tracker.py` touches the mediapipe API**, and only `platform_win/win32.py` touches Win32. Everything between them is pure Python + numpy and is unit-tested on any OS.
 2. **Recognisers and modes return `Action` values** (`MoveTo`, `ButtonDown`, `ButtonUp`, `Click`, `Scroll`); they never call the OS. A `GuardedSink` remembers held buttons and releases them on pause, hand loss, settings change, errors and shutdown, so a stuck mouse button is impossible by construction (fuzz-tested).

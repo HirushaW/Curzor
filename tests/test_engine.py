@@ -8,7 +8,7 @@ from curzor.actions import Button, ButtonDown, ButtonUp, Click, MoveTo, Recordin
 from curzor.config import Settings
 from curzor.cursor.mapper import Rect
 from curzor.cursor_mode import CState, CursorMode
-from curzor.engine import Engine, select_hand
+from curzor.engine import Engine
 from curzor.hand import HandFeatures
 from curzor.modes import FrameContext
 from tests.handgen import make_hand
@@ -302,21 +302,80 @@ def test_mirror_on_moves_cursor_opposite_to_image_x():
     assert b.x > a.x
 
 
-def test_control_hand_selection():
-    right = HandFeatures.from_observation(make_hand(handedness="Right", score=0.7), mirror=False)
-    left = HandFeatures.from_observation(make_hand(handedness="Left", score=0.9), mirror=False)
-    assert select_hand([], "any", None) is None
-    assert select_hand([right, left], "any", None) is left
-    assert select_hand([right, left], "any", "Right") is right
-    assert select_hand([right, left], "right", None) is right
-    assert select_hand([left], "right", None) is None
+def two_hand_settings(**kw):
+    return base_settings(**kw).with_value("tracking", "two_hands", True)
 
 
-def test_only_chosen_hand_controls():
-    s = base_settings().with_value("tracking", "control_hand", "right")
-    r = Rig(s)
-    acts = r.frames("relaxed", 0.5, handedness="Left")
-    assert acts == []
+def run_two(r, dom_pose, helper_pose, seconds, dom_x=0.3, helper_x=0.75, helper_every=1):
+    """Dominant right hand + left helper; the helper is shown on every `helper_every`-th frame."""
+    start = len(r.sink.actions)
+    for i in range(max(1, round(seconds * FPS))):
+        hands = [make_hand(dom_pose, x=dom_x, handedness="Right")]
+        if helper_pose is not None and i % helper_every == 0:
+            hands.append(make_hand(helper_pose, x=helper_x, handedness="Left"))
+        r.status = r.engine.process(hands, r.t)
+        r.t += 1 / FPS
+    return r.sink.actions[start:]
+
+
+def test_single_hand_drives_cursor_whatever_its_label():
+    r = Rig()
+    r.frames("relaxed", 0.3, handedness="Left")
+    acts = r.frames("relaxed", 0.4, handedness="Left", x=0.6)
+    assert r.of(MoveTo, acts)
+
+
+def test_helper_hand_pinches_never_click():
+    r = Rig(two_hand_settings())
+    run_two(r, "relaxed", "relaxed", 0.4)
+    acts = []
+    for _ in range(5):
+        acts += run_two(r, "relaxed", "pinch_index", 0.15) + run_two(r, "relaxed", "relaxed", 0.3)
+    acts += run_two(r, "relaxed", "pinch_index", 1.0)  # long helper pinch: no drag either
+    assert not r.of(Click, acts) and not r.of(ButtonDown, acts)
+    assert r.status.helper_present
+    run_two(r, "relaxed", "fist", 0.3)
+    assert r.status.helper_pose == "fist"
+
+
+def test_cursor_follows_dominant_hand_not_helper():
+    r = Rig(two_hand_settings())
+    run_two(r, "relaxed", "relaxed", 0.4)
+    before = r.of(MoveTo)[-1]
+    acts = run_two(r, "relaxed", "relaxed", 0.5, helper_x=0.95)  # only the helper moves
+    moves = r.of(MoveTo, acts)
+    assert all(abs(m.x - before.x) <= 2 and abs(m.y - before.y) <= 2 for m in moves)
+
+
+def test_drag_survives_helper_flicker():
+    r = Rig(two_hand_settings())
+    run_two(r, "relaxed", None, 0.3)
+    run_two(r, "pinch_index", None, 0.6)
+    assert r.engine.sink.held == {Button.LEFT}
+    acts = run_two(r, "pinch_index", "open", 1.0, helper_every=3)  # helper comes and goes
+    acts += run_two(r, "pinch_index", None, 0.3)
+    assert not r.of(ButtonUp, acts) and not r.of(ButtonDown, acts)
+    acts = run_two(r, "relaxed", "open", 0.4)
+    assert r.of(ButtonUp, acts) == [ButtonUp(Button.LEFT)]
+
+
+def test_helper_is_passed_to_modes():
+    r = Rig(two_hand_settings())
+    seen = []
+    mode = r.engine.modes.current
+    orig = mode.update
+
+    def spy(ctx):
+        seen.append((ctx.hand.handedness if ctx.hand else None,
+                     ctx.helper.handedness if ctx.helper else None, ctx.helper_pose))
+        return orig(ctx)
+
+    mode.update = spy
+    run_two(r, "relaxed", "open", 0.3)
+    assert seen[-1][0] == "Right" and seen[-1][1] == "Left"
+    assert seen[-1][2].value == "open"
+    run_two(r, "relaxed", None, 0.3)
+    assert seen[-1][1] is None
 
 
 def test_engine_releases_on_internal_error():
@@ -380,3 +439,52 @@ def test_deferred_settings_apply_on_shutdown():
     r.engine.shutdown()
     assert r.engine.sink.held == set()
     assert r.engine.settings.gestures.hold_to_drag_ms == 400
+
+
+@pytest.mark.parametrize("seed", range(25))
+def test_fuzz_two_hands_no_stuck_buttons(seed):
+    """Random dominant + helper sequences through the whole engine (role tracking, label
+    flicker, hands appearing and vanishing): presses and releases always balance."""
+    rng = random.Random(1000 + seed)
+    r = Rig(two_hand_settings())
+    poses = ["relaxed", "open", "fist", "two", "point", "pinch_index", "pinch_middle", None]
+    for _ in range(150):
+        dom, helper = rng.choice(poses), rng.choice(poses)
+        for _ in range(rng.randint(1, 10)):
+            hands = []
+            if dom is not None:
+                hands.append(make_hand(dom, x=rng.uniform(0.2, 0.45), y=rng.uniform(0.4, 0.8),
+                                       handedness=rng.choice(["Right"] * 9 + ["Left"])))
+            if helper is not None:
+                hands.append(make_hand(helper, x=rng.uniform(0.6, 0.85), y=rng.uniform(0.4, 0.8),
+                                       handedness=rng.choice(["Left"] * 9 + ["Right"])))
+            rng.shuffle(hands)
+            r.engine.process(hands, r.t)
+            r.t += 1 / FPS
+    r.engine.shutdown()
+    held = 0
+    for a in r.sink.actions:
+        if isinstance(a, ButtonDown):
+            held += 1
+            assert held == 1, "double press"
+        elif isinstance(a, ButtonUp):
+            held -= 1
+            assert held == 0, "release without press"
+        elif isinstance(a, Click):
+            assert held == 0
+    assert held == 0 and r.engine.sink.held == set()
+
+
+def test_dominant_dropout_with_helper_visible_keeps_drag_and_cursor():
+    r = Rig(two_hand_settings())
+    run_two(r, "relaxed", "open", 0.3)
+    run_two(r, "pinch_index", "open", 0.6)
+    assert r.engine.sink.held == {Button.LEFT}
+    last = r.of(MoveTo)[-1]
+    start = len(r.sink.actions)
+    for _ in range(2):  # dominant hand missed for two frames, helper still visible
+        r.engine.process([make_hand("open", x=0.75, handedness="Left")], r.t)
+        r.t += 1 / FPS
+    acts = r.sink.actions[start:] + run_two(r, "pinch_index", "open", 0.3)
+    assert not r.of(ButtonUp, acts)
+    assert all(abs(m.x - last.x) < 100 for m in r.of(MoveTo, acts))

@@ -54,7 +54,7 @@ def test_pipeline_runs_reports_and_stops(monkeypatch):
     p = pl.Pipeline(Settings(), engine, paths.model_path(), on_report, errors.append)
     p.start()
     assert got.wait(20), errors
-    p.apply_settings(Settings().with_value("tracking", "num_hands", 2))  # forces a loop restart
+    p.apply_settings(Settings().with_value("tracking", "two_hands", True))  # forces a loop restart
     n = len(reports)
     deadline = time.time() + 20
     while len(reports) < n + 5 and time.time() < deadline:

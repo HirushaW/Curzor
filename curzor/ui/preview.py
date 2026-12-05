@@ -8,6 +8,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
 from curzor.config import Settings
+from curzor.engine import EngineStatus
 from curzor.hand import HandFeatures
 from curzor.pipeline import FrameReport
 
@@ -16,6 +17,21 @@ CONNECTIONS = [
     (0, 1), (1, 2), (2, 3), (3, 4), (0, 5), (5, 6), (6, 7), (7, 8), (5, 9), (9, 10), (10, 11), (11, 12),
     (9, 13), (13, 14), (14, 15), (15, 16), (13, 17), (17, 18), (18, 19), (19, 20), (0, 17),
 ]
+
+
+ROLE_MATCH = 0.08  # max wrist distance (image heights) to tie a drawn hand to a role
+
+
+def role_label(f: HandFeatures, status: EngineStatus) -> str:
+    """'cursor' or 'helper' for a drawn hand, by matching its wrist to the engine's roles."""
+    x, y = f.norm_points[0]
+    best, label = ROLE_MATCH, ""
+    for name, w in (("cursor", status.cursor_wrist), ("helper", status.helper_wrist)):
+        if w is not None:
+            d = ((x - w[0]) ** 2 + (y - w[1]) ** 2) ** 0.5
+            if d < best:
+                best, label = d, name
+    return label
 
 
 class PreviewWindow(QWidget):
@@ -42,6 +58,7 @@ class PreviewWindow(QWidget):
         s = r.status
         self.info.setText(
             f"Mode: {s.mode_title}   Gesture: {s.gesture}   Pose: {s.pose}   Hand: {s.handedness or '-'}   "
+            f"Helper: {s.helper_pose if s.helper_present else '-'}   "
             f"{r.fps:.0f} fps   {r.latency_ms:.0f} ms")
         if r.frame is None or not self.isVisible():
             return
@@ -71,6 +88,9 @@ class PreviewWindow(QWidget):
             p.drawEllipse(QPointF(ax * w, ay * h), 6, 6)
             g = self.settings.gestures
             p.setPen(QColor("white"))
+            role = role_label(f, s)
+            if role:
+                p.drawText(QPointF(pts[0].x() + 8, pts[0].y() + 36), role.upper())
             p.drawText(QPointF(pts[0].x() + 8, pts[0].y() + 18),
                        f"index {f.pinch_ratio('index'):.2f}  middle {f.pinch_ratio('middle'):.2f}  "
                        f"(click < {g.pinch_close:.2f})")

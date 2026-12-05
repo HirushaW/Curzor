@@ -45,4 +45,13 @@ These need the hands-on checklist below (plan milestone M5):
 10. Note the fps/latency shown in the HUD and CPU use in Task Manager.
 11. Uninstall from Settings → Apps.
 
+### Two hands (Phase B, turn on Settings → Tracking → *Track two hands*)
+
+1. Tray → **Check left and right hands…**: show only your right hand, press Start. It should say "All good" (or offer *Fix it*).
+2. Hold both hands up: the preview labels them CURSOR (right) and HELPER (left). The HUD shows "Helper: …".
+3. Pinch, fist and wave with the helper hand: the cursor must not move or click.
+4. Start a drag with your right hand, then raise and lower your left hand a few times: the drag must hold.
+5. Cross your hands slowly: the cursor stays with your right hand.
+6. Note fps in the HUD with both hands visible (target ≥ 20 fps) and CPU use.
+
 Report anything off together with `%APPDATA%\Curzor\curzor.log`.

@@ -145,3 +145,51 @@ def test_calibration_pauses_only_while_sampling_and_restores_state(app, tmp_path
     assert not dlg.timer.isActive()
     assert c.engine.paused  # their pause is kept
     c.shutdown()
+
+
+def test_hud_shows_helper_hand(app):
+    from curzor.ui.hud import Hud
+
+    st = EngineStatus("cursor", "Cursor", "Move", True, "other", 0.0, "Right", helper_present=True,
+                      helper_pose="fist")
+    hud = Hud("top_left")
+    hud.show_report(FrameReport(status=st, fps=30.0, latency_ms=40.0))
+    assert "Helper: fist" in hud.detail
+    hud.grab()
+
+
+def test_preview_labels_cursor_and_helper_hands():
+    from curzor.hand import HandFeatures
+    from curzor.ui.preview import role_label
+
+    right = HandFeatures.from_observation(make_hand(x=0.3, handedness="Right"), mirror=False)
+    left = HandFeatures.from_observation(make_hand(x=0.7, handedness="Left"), mirror=False)
+    st = EngineStatus("cursor", "Cursor", "Move", True, "other", 0.0, "Right", helper_present=True,
+                      helper_pose="open", cursor_wrist=(0.3, 0.6), helper_wrist=(0.7, 0.6))
+    assert role_label(right, st) == "cursor"
+    assert role_label(left, st) == "helper"
+    one = EngineStatus("cursor", "Cursor", "Move", True, "other", 0.0, "Right", cursor_wrist=(0.3, 0.6))
+    assert role_label(right, one) == "cursor"
+    assert role_label(left, one) == ""  # tracked but no role (e.g. extra hand)
+
+
+def test_handedness_check_offers_swap_and_controller_applies_it(app, tmp_path):
+    from curzor import paths
+    from curzor.ui.controller import Controller
+
+    c = Controller(app, Settings(), tmp_path / "settings.json", paths.model_path(), dry_run=True)
+    c.show_handedness_check()
+    dlg = c.handedness
+    c.show_handedness_check()
+    assert c.handedness is dlg  # one dialog
+    dlg.start()
+    dlg.step_start -= 1.2  # settle time over
+    for _ in range(12):
+        dlg.add_report(FrameReport(status=report(False).status, fps=30, latency_ms=40,
+                                   hands=[make_hand("open", handedness="Left")]))
+    dlg.step_start -= 10
+    dlg._tick()
+    assert dlg.verdict == "swap" and dlg.fix_btn.isEnabled()
+    dlg.fix_btn.click()
+    assert c.settings.tracking.swap_handedness is True
+    c.shutdown()

@@ -50,6 +50,8 @@ class Hud(QWidget):
         self.paused = r.status.mode == "paused"
         self.gesture = r.status.gesture if r.status.hand_present or self.paused else "No hand"
         self.detail = f"{r.fps:4.0f} fps   {r.latency_ms:3.0f} ms"
+        if r.status.helper_present:
+            self.detail += f"   Helper: {r.status.helper_pose}"
         self.progress = r.status.pause_progress
         self.update()
 

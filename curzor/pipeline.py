@@ -107,7 +107,7 @@ class Pipeline:
             try:
                 with HandTracker(
                     self.model_path,
-                    num_hands=s.tracking.num_hands,
+                    num_hands=2 if s.tracking.two_hands else 1,
                     min_detection_confidence=s.tracking.min_detection_confidence,
                     min_presence_confidence=s.tracking.min_presence_confidence,
                     min_tracking_confidence=s.tracking.min_tracking_confidence,
