@@ -2,7 +2,7 @@
 
 ## Automated (runs in CI on every push)
 
-`python -m pytest` — 452 tests on any OS, plus 4 that run only on Windows:
+`python -m pytest` — 497 tests on any OS, plus 4 that run only on Windows:
 
 | Area | What is checked |
 |---|---|
@@ -26,6 +26,7 @@
 | Draw mode (Phase C) | Circle and square strokes drawn with the pinch run their bindings once; scribbles say "Not recognised"; tiny and overlong strokes are dropped; hand loss and pause drop the stroke; no mouse action ever; menu left = Draw; recording captures strokes without running them |
 | Teaching wizards (Phase C) | Pose recording (countdown, recording, enough samples of the chosen hand, warnings, Save), name rules, shape recording (3 captures, built-in names refused), controller saves files, updates the engine and the bindings editor, restores the mode, Delete |
 | Gesture files (Phase C) | Export/import round trip, Merge vs Replace, a file without Default never overwrites yours, wrong/huge/hostile files refused or cleaned, a refused file changes nothing |
+| Keyboard mode (Phase D) | `TypeText` → `KEYEVENTF_UNICODE` events with surrogate pairs, control characters and overlong text refused; every key inside the keyboard, no overlaps, every key centre hits its key, hysteresis at borders; Shift once / Caps / symbols; suggestions (prefix, frequency, session words first, case kept); a simulated hand aims at keys and pinches to type "hi " and complete "about"; long pinch = one key, Backspace repeat capped at 30; middle pinch = Backspace; hand loss and fist type nothing; no mouse action ever; Close and `mode.keyboard` return to the previous mode |
 
 The Windows CI job also: runs the Windows-only tests (real `SendInput` → `GetCursorPos` round trip, hotkey thread, single-instance mutex, screen metrics), builds the PyInstaller app, runs `Curzor.exe --self-test`, compiles `CurzorSetup.exe` with Inno Setup 7, **installs it silently, self-tests the installed copy, and uninstalls it**. The installer is uploaded as a build artifact.
 
@@ -112,3 +113,4 @@ With two-hand mode, finger pinches and swipes on (the Default profile is already
 4. Scribble: the HUD says "Not recognised" and nothing happens.
 
 Report anything off together with `%APPDATA%\Curzor\curzor.log`.
+| Write mode spike (Phase D) | Strokes resampled separately; synthetic writing ≥ 95 % overall and ≥ 80 % per letter; a simulated hand writes "hi" and "cat"; multi-stroke letters wait for the pause; space/Backspace strokes; tiny, overlong and interrupted letters type nothing; no stroke tail when the pinch opens (also Draw mode) |

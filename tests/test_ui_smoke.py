@@ -386,7 +386,7 @@ def test_controller_mode_submenu_and_overlay(app, tmp_path):
     from curzor.ui.controller import Controller
 
     c = Controller(app, Settings(), tmp_path / "settings.json", paths.model_path(), dry_run=True)
-    assert [a.text() for a in c.mode_actions.values()] == ["Cursor", "Presenter", "Draw"]
+    assert [a.text() for a in c.mode_actions.values()] == ["Cursor", "Presenter", "Draw", "Keyboard", "Write (experimental)"]
     c.mode_actions["presenter"].trigger()
     assert c.engine.modes.current_name == "presenter"
     c._on_mode_changed("presenter")
@@ -616,3 +616,21 @@ def test_controller_export_and_import_gestures(app, tmp_path):
     assert "isn't" in c.import_profile(bad, replace=True)
     assert c.engine.dispatcher.bindings is before  # a refused file changes nothing
     c.shutdown()
+
+
+def test_keyboard_overlay_follows_the_view(app):
+    from curzor.keyboard_layout import keys_for
+    from curzor.keyboard_mode import KeyboardView
+    from curzor.ui.keyboard_overlay import KeyboardOverlay
+
+    ov = KeyboardOverlay()
+    ov.show_view(None)
+    assert not ov.isVisible()
+    q = next(k for k in keys_for("letters") if k.value == "q")
+    ov.show_view(KeyboardView("letters", "caps", q, (0.5, 1.5), ("hello", "help"), None))
+    assert ov.isVisible() and ov.view.hovered == q
+    ov.grab()
+    ov.show_view(KeyboardView("symbols", "off", None, None, (), q))
+    ov.grab()
+    ov.show_view(None)
+    assert not ov.isVisible()

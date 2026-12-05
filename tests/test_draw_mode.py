@@ -185,3 +185,13 @@ def test_capture_mode_records_strokes_without_running_them():
     eng.capture_strokes(False)
     pen.stroke(circle_path())
     assert keys(sink) == [("win", "shift", "s")]
+
+
+def test_opening_the_pinch_adds_no_tail_to_the_stroke():
+    eng, _ = rig()
+    eng.set_mode("draw")
+    eng.capture_strokes(True)
+    st = Pen(eng).stroke(square_path(h=0.15))
+    xs = [p[0] for p in st.captured_stroke]
+    ys = [p[1] for p in st.captured_stroke]
+    assert max(xs) - min(xs) <= 0.3 + 0.01 and max(ys) - min(ys) <= 0.3 + 0.01

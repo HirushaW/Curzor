@@ -70,7 +70,28 @@ class SystemCommand:
     arg: str = ""
 
 
-Action = Union[MoveTo, ButtonDown, ButtonUp, Click, Scroll, KeyChord, SystemCommand]
+MAX_TEXT = 64
+
+
+def valid_text(text: str) -> bool:
+    """Text that TypeText may type: 1..MAX_TEXT characters, no control characters (Enter is a KeyChord)."""
+    import unicodedata
+
+    return (isinstance(text, str) and 0 < len(text) <= MAX_TEXT
+            and not any(unicodedata.category(c) == "Cc" for c in text))
+
+
+@dataclass(frozen=True)
+class TypeText:
+    """Type text with KEYEVENTF_UNICODE, independent of the keyboard layout (Keyboard mode).
+
+    The Windows sink sends nothing for text that ``valid_text`` refuses.
+    """
+
+    text: str
+
+
+Action = Union[MoveTo, ButtonDown, ButtonUp, Click, Scroll, KeyChord, TypeText, SystemCommand]
 
 
 class InputSink(Protocol):
