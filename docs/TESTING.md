@@ -143,4 +143,25 @@ With two-hand mode, finger pinches and swipes on (the Default profile is already
    lists your gestures.
 4. Note the HUD fps and Task Manager CPU while moving the cursor (and with two-hand mode on).
 
+### Acceptance protocol (from the hand-motion research, docs/HAND_MOTION_RESEARCH.md §6)
+
+Most of the research's Phase B advice is already built: actions fire on pinch state changes only,
+held buttons and keys are released and filters reset when the hand is lost, roles don't depend on
+the Left/Right label, the helper's mode-menu hold is separate from the cursor hand's pause palm,
+swipes are discrete events with a "none" outcome, and pinches need confirmation frames. These
+steps measure what only a real webcam can show:
+
+1. **Weakest fingers first:** with finger pinches on, do 20 thumb–ring and 20 thumb–little
+   pinches on each hand and count misses and wrong fingers (bar: ≥ 95 %). If releases chatter,
+   widen the gap between *Pinch closes below* and *Pinch opens above*.
+2. **False actions:** with Curzor running (not paused), spend 10 minutes each typing on the real
+   keyboard, talking with your hands, and drinking. Count every click, key or command Curzor sent
+   (watch the HUD and the screen). Bar: ≤ 1 false click per 5 minutes in Cursor mode.
+3. **Edge-on palm:** turn the hand sideways to the camera while pinching and moving; note any
+   wrong pinch or jump (if it is common, Curzor should trust gestures less when the palm faces
+   sideways).
+4. **Smoothing:** set *Responsiveness (beta)* to 0 and *Steadiness* to about 1 Hz, hold still and
+   lower *Steadiness* until the jitter is gone, then move fast and raise *Responsiveness* until the
+   lag is gone. Report the two values you ended with.
+
 Report anything off together with `%APPDATA%\Curzor\curzor.log`.
