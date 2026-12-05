@@ -18,7 +18,7 @@ from typing import Any
 
 log = logging.getLogger(__name__)
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 def setting(
@@ -102,29 +102,36 @@ class CursorSettings:
     mapping: str = setting("absolute", label="Cursor mapping", choices=("absolute", "relative"),
                            help="Absolute: the active region maps onto the whole screen. "
                                 "Relative: works like a trackpad; make a fist to reposition.")
-    anchor: str = setting("index_knuckle", label="Steering point",
-                          choices=("index_knuckle", "palm_center", "index_tip"),
-                          help="The knuckle stays still when you pinch, so clicks land where you aim.")
+    anchor: str = setting("index_tip", label="Steering point",
+                          choices=("index_tip", "index_knuckle", "palm_center"),
+                          help="Index fingertip: the cursor follows the tip of your index finger, and it "
+                               "stops while you tap so the click lands where you pointed. The knuckle "
+                               "moves less when you pinch.")
     region_center_x: float = setting(0.5, label="Active region centre (x)", min=0.1, max=0.9, step=0.01)
-    region_center_y: float = setting(0.45, label="Active region centre (y)", min=0.1, max=0.9, step=0.01)
-    region_width: float = setting(0.55, label="Active region width", min=0.15, max=1.0, step=0.01,
+    region_center_y: float = setting(0.4, label="Active region centre (y)", min=0.1, max=0.9, step=0.01,
+                                     help="Set higher than the middle: the fingertip is above the hand, and "
+                                          "the whole hand must stay in view to reach the bottom of the screen.")
+    region_width: float = setting(0.5, label="Active region width", min=0.15, max=1.0, step=0.01,
                                   help="Fraction of the camera image mapped to the whole screen. "
                                        "Smaller = less arm movement.")
-    region_height: float = setting(0.55, label="Active region height", min=0.15, max=1.0, step=0.01)
+    region_height: float = setting(0.45, label="Active region height", min=0.15, max=1.0, step=0.01)
     gain: float = setting(1.5, label="Speed (relative mapping)", min=0.2, max=6.0, step=0.1)
     acceleration: float = setting(0.5, label="Acceleration (relative mapping)", min=0.0, max=3.0, step=0.1,
                                   help="0 = linear. Higher = fast hand movements travel further.")
-    dead_zone_px: float = setting(1.0, label="Dead zone", min=0.0, max=10.0, step=0.5, unit="px",
+    dead_zone_px: float = setting(2.0, label="Dead zone", min=0.0, max=10.0, step=0.5, unit="px",
                                   help="Ignore cursor changes smaller than this.")
 
 
 @dataclass(frozen=True)
 class SmoothingSettings:
-    min_cutoff: float = setting(1.0, label="Steadiness (min cutoff)", min=0.05, max=5.0, step=0.05, unit="Hz",
+    min_cutoff: float = setting(0.8, label="Steadiness (min cutoff)", min=0.05, max=5.0, step=0.05, unit="Hz",
                                 help="Lower = steadier but laggier when moving slowly.")
-    beta: float = setting(0.01, label="Responsiveness (beta)", min=0.0, max=0.1, step=0.001,
+    beta: float = setting(0.02, label="Responsiveness (beta)", min=0.0, max=0.1, step=0.001,
                           help="Higher = less lag on fast movements (more jitter).")
     d_cutoff: float = setting(1.0, label="Speed estimate cutoff", min=0.1, max=5.0, step=0.1, unit="Hz")
+    jitter_speed: float = setting(200.0, label="Ignore tremor below", min=0.0, max=1000.0, step=10.0, unit="px/s",
+                                  help="Hand speeds below this count as tracking noise, so a still hand gets "
+                                       "full smoothing. 0 = the plain 1€ filter.")
 
 
 @dataclass(frozen=True)
@@ -200,6 +207,9 @@ class PauseSettings:
 @dataclass(frozen=True)
 class UISettings:
     show_hud: bool = setting(True, label="Show on-screen status (HUD)")
+    show_preview: bool = setting(True, label="Show the camera preview at start-up",
+                                 help="A live view of the camera with your hand, the steering point and the "
+                                      "gesture Curzor sees. Clicking the tray icon opens it too.")
     show_tutorial: bool = setting(True, label="Show the getting-started guide at start-up",
                                   help="Turned off once you finish or close the guide. "
                                        "The tray menu always has it.")
@@ -261,6 +271,7 @@ class Settings:
         if not isinstance(data, dict):
             log.warning("Settings file is not a JSON object; using defaults")
             return cls()
+        data = _migrate(data)
         groups: dict[str, Any] = {}
         for name, group_cls in GROUPS.items():
             raw = data.get(name, {})
@@ -275,6 +286,30 @@ class Settings:
                         log.warning("Ignoring invalid setting %s.%s=%r", name, f.name, raw[f.name])
             groups[name] = group_cls(**kwargs)
         return _fix_invariants(cls(**groups))
+
+
+# Schema 1 -> 2 (v3.0): the cursor follows the index fingertip, with a region and smoothing to
+# match. A value still at its old default is moved to the new one; a value the user changed is kept.
+_V1_DEFAULTS = {
+    "cursor": {"anchor": "index_knuckle", "region_center_y": 0.45, "region_width": 0.55,
+               "region_height": 0.55, "dead_zone_px": 1.0},
+    "smoothing": {"min_cutoff": 1.0, "beta": 0.01},
+}
+
+
+def _migrate(data: dict[str, Any]) -> dict[str, Any]:
+    version = data.get("schema_version", 1)
+    if not isinstance(version, int) or version >= 2:
+        return data
+    data = {k: (dict(v) if isinstance(v, dict) else v) for k, v in data.items()}
+    for group, old in _V1_DEFAULTS.items():
+        raw = data.get(group)
+        if not isinstance(raw, dict):
+            continue
+        for key, old_value in old.items():
+            if key in raw and raw[key] == old_value:
+                del raw[key]  # -> the new default
+    return data
 
 
 def _field_default(f: Any) -> Any:

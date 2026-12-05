@@ -11,11 +11,12 @@ Section = tuple[str, list[tuple[str, str]]]
 
 def cheat_sheet(s: Settings, bindings: BindingSet, profile: str) -> list[Section]:
     g = s.gestures
-    cursor = [("Move your hand", "Move the cursor"),
-              ("Pinch thumb + index", "Click (hold to drag)" if g.drag_enabled else "Click"),
-              ("Two quick pinches", "Double-click")]
+    steer = {"index_tip": "index fingertip", "index_knuckle": "index knuckle"}.get(s.cursor.anchor, "palm")
+    cursor = [("Point and move your hand", f"Move the cursor (it follows your {steer})"),
+              ("Tap index fingertip on thumb", "Click (hold to drag)" if g.drag_enabled else "Click"),
+              ("Two quick taps", "Double-click")]
     if g.right_click_enabled:
-        cursor.append(("Pinch thumb + middle", "Right click"))
+        cursor.append(("Tap middle fingertip on thumb", "Right click"))
     if s.scroll.enabled:
         cursor.append(("Index + middle up, move", "Scroll"))
     if g.clutch_enabled:
@@ -25,6 +26,8 @@ def cheat_sheet(s: Settings, bindings: BindingSet, profile: str) -> list[Section
     if s.pause.gesture_enabled:
         cursor.append(("Open, spread hand held still", f"Pause / resume ({s.pause.hold_ms / 1000:.1f} s)"))
     cursor.append(("Ctrl+Alt+H", "Pause / resume"))
+    cursor.append(("Tray menu > Keyboard", "On-screen keyboard you type on by pointing and tapping"))
+    cursor.append(("Tray menu > Add your own gesture", "Teach a pose, then choose what it does"))
     out: list[Section] = [("Cursor mode", cursor)]
     if g.mode_menu and s.tracking.two_hands:
         out.append(("Mode menu (helper hand)", [

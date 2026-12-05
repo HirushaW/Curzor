@@ -139,12 +139,15 @@ class Controller(QObject):
         self.status_action.setEnabled(False)
         menu.addAction(self.status_action)
         menu.addSeparator()
+        # Everyday things first; set-up and rarely used items live under "More".
+        menu.addAction("Show camera view", self.show_preview)
+        self.keyboard_action = QAction("Keyboard (type with your hand)", menu)
+        self.keyboard_action.setCheckable(True)
+        self.keyboard_action.triggered.connect(self.toggle_keyboard)
+        menu.addAction(self.keyboard_action)
         self.pause_action = QAction(f"Pause ({HOTKEY_TEXT})", menu)
         self.pause_action.triggered.connect(self.toggle_pause)
         menu.addAction(self.pause_action)
-        self.camera_action = QAction("Turn camera off", menu)
-        self.camera_action.triggered.connect(self.toggle_camera)
-        menu.addAction(self.camera_action)
         mode_menu = menu.addMenu("Mode")
         self.mode_actions: dict[str, QAction] = {}
         for name, title in MODE_TITLES.items():
@@ -159,16 +162,19 @@ class Controller(QObject):
         menu.addSeparator()
         menu.addAction("Getting started...", self.show_tutorial)
         menu.addAction("Gesture cheat sheet...", self.show_cheat_sheet)
-        menu.addAction("Camera preview", self.show_preview)
+        menu.addAction("Add your own gesture...", self.show_teach)
         menu.addAction("Settings...", self.show_settings)
-        menu.addAction("Calibrate active region...", self.show_calibration)
-        menu.addAction("Calibrate left/right hands...", self.show_handedness)
-        menu.addAction("Gesture bindings...", self.show_bindings)
-        menu.addAction("Teach gestures...", self.show_teach)
-        menu.addAction("Export gestures...", self._ask_export)
-        menu.addAction("Import gestures...", self._ask_import)
+        more = menu.addMenu("More")
+        self.camera_action = QAction("Turn camera off", more)
+        self.camera_action.triggered.connect(self.toggle_camera)
+        more.addAction(self.camera_action)
+        more.addAction("Calibrate active region...", self.show_calibration)
+        more.addAction("Calibrate left/right hands...", self.show_handedness)
+        more.addAction("Gesture bindings (what each gesture does)...", self.show_bindings)
+        more.addAction("Export gestures...", self._ask_export)
+        more.addAction("Import gestures...", self._ask_import)
+        more.addAction("About Curzor", self.show_about)
         menu.addSeparator()
-        menu.addAction("About Curzor", self.show_about)
         menu.addAction("Quit", self.app.quit)
         self._menu = menu
         self.tray.setContextMenu(menu)
@@ -198,6 +204,8 @@ class Controller(QObject):
             self.tray.showMessage("Curzor is running",
                                   f"Pinch thumb and index to click. {HOTKEY_TEXT} pauses. "
                                   "Right-click this icon for settings.", QSystemTrayIcon.MessageIcon.Information, 4000)
+        if self.settings.ui.show_preview:
+            self.show_preview()
         if self.settings.ui.show_tutorial:
             self.show_tutorial()
 
@@ -233,6 +241,7 @@ class Controller(QObject):
         self.pause_action.setText(f"{'Resume' if paused else 'Pause'} ({HOTKEY_TEXT})")
         for name, act in self.mode_actions.items():
             act.setChecked(name == mode)
+        self.keyboard_action.setChecked(mode == "keyboard")
         title = MODE_TITLES.get(mode, mode.title())
         self.hud.show_message(title, "Paused" if paused else f"{title} mode")
         if paused:
@@ -242,7 +251,7 @@ class Controller(QObject):
 
     def _tray_activated(self, reason: QSystemTrayIcon.ActivationReason) -> None:
         if reason == QSystemTrayIcon.ActivationReason.Trigger:
-            self.show_settings()
+            self.show_preview()  # a click on the icon shows what Curzor sees
 
     # ------------------------------------------------------------------ actions
     def toggle_pause(self) -> None:
@@ -253,6 +262,11 @@ class Controller(QObject):
         current = self.engine.modes.current_name  # a click on the current mode must leave it ticked
         for n, act in self.mode_actions.items():
             act.setChecked(n == current)
+
+    def toggle_keyboard(self) -> None:
+        """Open the on-screen keyboard (Keyboard mode), or close it back to Cursor mode."""
+        self.set_mode("cursor" if self.engine.modes.current_name == "keyboard" else "keyboard")
+        self.keyboard_action.setChecked(self.engine.modes.current_name == "keyboard")
 
     def toggle_camera(self) -> None:
         if self.pipeline.running:
@@ -382,6 +396,8 @@ class Controller(QObject):
 
     def _pose_taught(self, name: str, samples: list) -> None:
         self._store_poses({**self.engine._poses.samples, name: samples})
+        if not self.settings.gestures.taught_poses:  # teaching a pose means you want it recognised
+            self.apply_settings(self.settings.with_value("gestures", "taught_poses", True))
 
     def _pose_deleted(self, name: str) -> None:
         self._store_poses({n: s for n, s in self.engine._poses.samples.items() if n != name})

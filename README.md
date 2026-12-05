@@ -14,10 +14,10 @@ Curzor is an offline Windows desktop app. It uses the laptop or USB webcam and o
 
 | Do this | Get this |
 |---|---|
-| Move your hand (open or pointing) | Move the cursor (it follows your index knuckle) |
-| Quick thumb + index pinch | Left click (two quick pinches = double click) |
-| Hold thumb + index pinch (0.3 s), move, release | Drag |
-| Quick thumb + middle pinch | Right click |
+| Point and move your hand | Move the cursor (it follows your index fingertip) |
+| Tap index fingertip on thumb | Left click, where you pointed: the cursor holds still during the tap (two quick taps = double click) |
+| Hold the tap (0.3 s), move, release | Drag |
+| Tap middle fingertip on thumb | Right click |
 | Index + middle finger up, move hand up/down/sideways | Scroll (further = faster) |
 | Fist | Clutch: the cursor freezes so you can reposition your hand |
 | Open, spread, still hand for 1.5 s | Pause / resume |

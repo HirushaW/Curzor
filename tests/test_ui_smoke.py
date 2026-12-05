@@ -678,3 +678,41 @@ def test_tutorial_dialog_ticks_steps_and_turns_itself_off(app, tmp_path):
     html = c.cheat_sheet.view.toPlainText()
     assert "Cursor mode" in html and "Play / pause" in html and "Keyboard mode" in html
     c.shutdown()
+
+
+def test_tray_menu_is_short_and_keyboard_and_own_gestures_are_easy_to_find(app, tmp_path):
+    from curzor import paths
+    from curzor.ui.controller import Controller
+
+    c = Controller(app, Settings(), tmp_path / "settings.json", paths.model_path(), dry_run=True)
+    top = [a.text() for a in c._menu.actions() if a.text()]
+    assert top[1:4] == ["Show camera view", "Keyboard (type with your hand)", "Pause (Ctrl+Alt+H)"]
+    assert "Add your own gesture..." in top and "More" in top
+    assert len(top) <= 11
+    c.keyboard_action.trigger()
+    assert c.engine.modes.current_name == "keyboard" and c.keyboard_action.isChecked()
+    c.keyboard_action.trigger()
+    assert c.engine.modes.current_name == "cursor" and not c.keyboard_action.isChecked()
+    c._tray_activated(QtWidgets.QSystemTrayIcon.ActivationReason.Trigger)  # clicking the icon
+    assert c.preview is not None and c.preview.isVisible() and c.pipeline.want_frames
+    c.preview.show_report(report())
+    assert c.preview.gesture.text() == "Cursor: Move"
+    c.preview.close()
+    c._pose_taught("thumbs up", [make_hand("fist").landmarks] * 3)
+    assert c.settings.gestures.taught_poses  # teaching a pose turns recognition on
+    c.shutdown()
+
+
+def test_camera_view_opens_at_start_unless_turned_off(app, tmp_path, monkeypatch):
+    from curzor import paths
+    from curzor.ui.controller import Controller
+
+    for show in (True, False):
+        s = Settings().with_value("ui", "show_preview", show).with_value("ui", "show_tutorial", False)
+        c = Controller(app, s, tmp_path / "settings.json", paths.model_path(), dry_run=True)
+        monkeypatch.setattr(c.pipeline, "start", lambda: None)
+        c.start()
+        assert (c.preview is not None and c.preview.isVisible()) is show
+        if c.preview is not None:
+            c.preview.close()
+        c.shutdown()

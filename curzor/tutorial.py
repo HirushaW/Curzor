@@ -31,9 +31,10 @@ def steps_for(s: Settings) -> list[Step]:
     out = [
         Step("see", "Show your hand", "Hold one hand up in front of the camera, palm towards it, about an arm's "
                                       "length away. The status in the corner says 'Move' when Curzor sees it."),
-        Step("move", "Move the cursor", "Move your hand slowly. The cursor follows your index knuckle. "
-                                        "Small movements are enough."),
-        Step("click", "Click", "Touch your thumb and index fingertips together and open them again quickly."
+        Step("move", "Move the cursor", "Point with your index finger and move slowly. The cursor "
+                                        "follows your index fingertip. Small movements are enough."),
+        Step("click", "Click", "Tap your index fingertip on your thumb tip and open again. The cursor holds still "
+                               "while you tap, so the click lands where you pointed."
                                + (" Holding them together drags." if g.drag_enabled else "")),
     ]
     if g.right_click_enabled:

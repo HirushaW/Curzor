@@ -166,3 +166,13 @@ steps measure what only a real webcam can show:
    lag is gone. Report the two values you ended with.
 
 Report anything off together with `%APPDATA%\Curzor\curzor.log`.
+
+## Fingertip cursor (docs/phase-e/fingertip-cursor.md), by hand
+
+1. Point and move slowly across the screen: the cursor follows the index fingertip without
+   visible shaking when you stop. Reach all four edges and corners without the hand leaving the
+   camera view.
+2. Tap index fingertip to thumb on 20 small targets (for example the window close buttons):
+   the cursor holds still during each tap and each click lands on its target.
+3. Do 10 very quick taps: each one clicks once.
+4. Hold the tap and drag a window: it starts without jumping and follows the hand.
