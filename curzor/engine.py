@@ -21,6 +21,7 @@ from curzor.presenter_mode import PresenterMode
 from curzor.gestures.finger_pinch import FingerEvent, FingerPinches
 from curzor.gestures.motion import MotionEvent, MotionGestures
 from curzor.gestures.mode_menu import ModeMenu
+from curzor.gestures.taught import PoseEvent, PoseLibrary, TaughtPoseDetector
 from curzor.gestures.pause import PauseGesture
 from curzor.gestures.pose import Pose, PoseStabilizer, classify_pose
 from curzor.hand import HandFeatures, HandObservation
@@ -88,9 +89,11 @@ class Engine:
         system_double_click_ms: Callable[[], int] | int = 500,
         on_mode_change: Callable[[str], None] | None = None,
         dispatcher: Dispatcher | None = None,
+        poses: PoseLibrary | None = None,
     ) -> None:
         self._lock = threading.RLock()
         self.dispatcher = dispatcher
+        self._poses = poses if poses is not None else PoseLibrary({})
         self.sink = GuardedSink(sink)
         self._screen = screen
         self._cursor_pos = cursor_pos
@@ -119,11 +122,14 @@ class Engine:
         self.motion = (MotionGestures("helper")
                        if g.motion_gestures and settings.tracking.two_hands else None)
         self._last_motion: tuple[str, float] | None = None  # (text, time) for the HUD
-        self._queued_events: list[FingerEvent | MotionEvent] = []
-        self.last_events: tuple[FingerEvent | MotionEvent, ...] = ()
+        self._queued_events: list[FingerEvent | MotionEvent | PoseEvent] = []
+        self.last_events: tuple[FingerEvent | MotionEvent | PoseEvent, ...] = ()
         self.pause_gesture = PauseGesture(settings.pause)
         tr = settings.tracking
         self.roles = RoleTracker(tr.dominant_hand.capitalize(), g.hand_lost_ms / 1000.0) if tr.two_hands else None
+        self.taught = ({"dominant": TaughtPoseDetector("dominant", self._poses),
+                        "helper": TaughtPoseDetector("helper", self._poses)}
+                       if g.taught_poses and self._poses else {})
         self.menu = (ModeMenu(g.mode_menu_hold_ms, settings.pause.still_max)
                      if g.mode_menu and tr.two_hands else None)
         dbl = self._double_click_ms()
@@ -172,6 +178,14 @@ class Engine:
             if self.dispatcher is not None:
                 self.dispatcher.bindings = bindings
                 self.dispatcher.reset()
+
+    def set_poses(self, poses: PoseLibrary) -> None:
+        """New taught poses (after teaching): takes effect at once, without a gesture rebuild."""
+        with self._lock:
+            self._poses = poses
+            g = self.settings.gestures
+            self.taught = ({"dominant": TaughtPoseDetector("dominant", poses),
+                            "helper": TaughtPoseDetector("helper", poses)} if g.taught_poses and poses else {})
 
     def set_mode(self, name: str, t: float | None = None) -> None:
         """Switch to a mode by name (tray menu). Choosing a mode while paused also resumes."""
@@ -227,6 +241,8 @@ class Engine:
         self._queued_events += self._cancel_pinches()  # a pinch held across a pause never completes as a tap
         if self.motion is not None:
             self.motion.reset()
+        for det in self.taught.values():
+            det.reset()
         log.info("Mode -> %s", self.modes.current_name)
         if self._on_mode_change is not None:
             try:
@@ -291,6 +307,10 @@ class Engine:
         if self.pinches and not self.modes.paused:  # (motion gestures follow below)
             events += self.pinches["dominant"].update(hand, t)
             events += self.pinches["helper"].update(helper, t)
+        if self.taught and not self.modes.paused:
+            events += self.taught["dominant"].update(hand, t)
+            if self.roles is not None:
+                events += self.taught["helper"].update(helper, t)
         if self.motion is not None and not self.modes.paused:
             moved = self.motion.update(helper, helper_pose, t)
             if moved:

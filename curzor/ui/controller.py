@@ -12,7 +12,8 @@ from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
 from curzor import __version__
 from curzor.actions import InputSink, RecordingSink
-from curzor.bindings import BindingSet, Dispatcher, load_bindings, save_bindings
+from curzor.bindings import ROLES, BindingSet, Dispatcher, load_bindings, save_bindings
+from curzor.gestures.taught import PoseLibrary, load_poses
 from curzor.calibration import apply_region, apply_swap
 from curzor.config import Settings, save_settings
 from curzor.cursor.mapper import Rect
@@ -69,6 +70,8 @@ class Controller(QObject):
 
         self.bindings_path = settings_path.with_name("bindings.json")
         bindings = load_bindings(self.bindings_path)
+        self.poses_path = settings_path.with_name("poses.json")
+        poses = PoseLibrary(load_poses(self.poses_path))
         sink: InputSink
         if IS_WINDOWS:
             from curzor.platform_win import win32
@@ -84,7 +87,8 @@ class Controller(QObject):
             log.warning("Not on Windows: mouse output is disabled (dry run).")
 
         self.engine = Engine(settings, sink, screen=screen, cursor_pos=cursor_pos, system_double_click_ms=dbl,
-                             on_mode_change=self.bridge.mode_changed.emit, dispatcher=dispatcher)
+                             on_mode_change=self.bridge.mode_changed.emit, dispatcher=dispatcher,
+                             poses=poses)
         self.pipeline = Pipeline(settings, self.engine, model_path, on_report=self.bridge.report.emit,
                                  on_error=self.bridge.error.emit)
         self.bridge.report.connect(self._on_report)
@@ -278,7 +282,7 @@ class Controller(QObject):
 
     def show_bindings(self) -> None:
         if self.bindings_dialog is None:
-            dlg = BindingsDialog(self.engine.dispatcher.bindings)
+            dlg = BindingsDialog(self.engine.dispatcher.bindings, extra_triggers=self._extra_triggers())
             dlg.saved.connect(self.apply_bindings)
             self.bindings_dialog = dlg
         elif not self.bindings_dialog.isVisible():  # reopened: show what is in use, not stale edits
@@ -286,6 +290,9 @@ class Controller(QObject):
         self.bindings_dialog.show()
         self.bindings_dialog.raise_()
         self.bindings_dialog.activateWindow()
+
+    def _extra_triggers(self) -> tuple[str, ...]:
+        return tuple(f"{role}.pose.{name}" for name in self.engine._poses.samples for role in ROLES)
 
     def apply_bindings(self, bindings: BindingSet) -> None:
         self.engine.set_bindings(bindings)

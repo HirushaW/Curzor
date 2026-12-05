@@ -20,6 +20,7 @@ from curzor.actions import Action
 from curzor.commands import COMMANDS, build_actions
 from curzor.gestures.finger_pinch import FINGERS, FingerEvent
 from curzor.gestures.motion import MotionEvent
+from curzor.gestures.taught import PoseEvent, valid_pose_name
 
 log = logging.getLogger(__name__)
 
@@ -40,12 +41,17 @@ DEFAULT = "Default"
 
 
 def valid_trigger(trigger: str) -> bool:
-    return trigger in _TRIGGER_SET
+    if trigger in _TRIGGER_SET:
+        return True
+    parts = trigger.split(".") if isinstance(trigger, str) else []
+    return len(parts) == 3 and parts[0] in ROLES and parts[1] == "pose" and valid_pose_name(parts[2])
 
 
 def trigger_of(event: Any) -> str | None:
     if isinstance(event, FingerEvent):
         return f"{event.role}.pinch.{event.finger}.{event.kind}" if event.kind in ("tap", "hold") else None
+    if isinstance(event, PoseEvent):
+        return f"{event.role}.pose.{event.name}"
     if isinstance(event, MotionEvent):
         if event.kind == "knob":
             return f"{event.role}.knob.{'cw' if event.value > 0 else 'ccw'}"
@@ -59,6 +65,8 @@ def trigger_label(trigger: str) -> str:
     who = "Helper hand" if parts[0] == "helper" else "Cursor hand"
     if parts[1] == "pinch":
         return f"{who}: {parts[2]} pinch ({'quick' if parts[3] == 'tap' else 'hold'})"
+    if parts[1] == "pose":
+        return f"{who}: taught pose '{parts[2]}'"
     if parts[1] == "knob":
         return f"{who}: knob {'clockwise' if parts[2] == 'cw' else 'anticlockwise'}"
     return f"{who}: {parts[1].replace('_', ' ')}"

@@ -412,3 +412,23 @@ def test_hud_shows_menu_opening_progress(app):
     st = EngineStatus("cursor", "Cursor", "Move", True, "other", 0.0, "Right", menu_progress=0.5)
     hud.show_report(FrameReport(status=st, fps=30.0, latency_ms=40.0))
     assert hud.progress == 0.5
+
+
+def test_taught_poses_load_and_appear_in_bindings_editor(app, tmp_path):
+    from curzor import paths
+    from curzor.bindings import Binding, BindingSet, save_bindings
+    from curzor.gestures.taught import sample_of, save_poses
+    from curzor.hand import HandFeatures
+    from curzor.ui.controller import Controller
+
+    s = sample_of(HandFeatures.from_observation(make_hand("point"), mirror=False))
+    save_poses({"rock": [s] * 5}, tmp_path / "poses.json")
+    save_bindings(BindingSet({"Default": (Binding("helper.pose.gone", "media.next"),)}), tmp_path / "bindings.json")
+    c = Controller(app, Settings(), tmp_path / "settings.json", paths.model_path(), dry_run=True)
+    assert set(c.engine._poses.samples) == {"rock"}
+    c.show_bindings()
+    box = c.bindings_dialog.table.cellWidget(0, 0)
+    items = [box.itemData(i) for i in range(box.count())]
+    assert "helper.pose.rock" in items and "dominant.pose.rock" in items
+    assert box.currentData() == "helper.pose.gone"  # a binding for a deleted pose still shows as it is
+    c.shutdown()

@@ -2,7 +2,7 @@
 
 ## Automated (runs in CI on every push)
 
-`python -m pytest` — 414 tests on any OS, plus 4 that run only on Windows:
+`python -m pytest` — 427 tests on any OS, plus 4 that run only on Windows:
 
 | Area | What is checked |
 |---|---|
@@ -22,6 +22,7 @@
 | Bindings and commands (Phase B) | Trigger names, reserved click pinches refused, every command's key chord (checked against the real `INPUT` structs), unsafe launch targets and bad shortcuts refused, per-app profiles with fallback, risky commands need a repeat within 2 s then a 1.5 s cooldown, hostile/corrupt `bindings.json`, nothing runs while paused or in other modes, the bindings editor (edit, add, remove, profiles, apps, problems block Save) |
 | Mode menu and Presenter (Phase B) | Menu opens only for a still, open helper hand and never while paused; each direction + fist chooses; cancel, centre, timeout, hand loss and pause change nothing; helper events and bindings are dropped while it is open; the choosing fist never becomes knob steps; Presenter pinches are slide keys and never mouse buttons, Presenter profile in any app; 20 random sequences |
 | Shapes (Phase C) | Each built-in shape redrawn 200 times with jitter, ±15° lean, any size, either direction: ≥ 95 % right; random scribbles and straight lines rejected; resampling; user shapes; damaged shape files |
+| Taught poses (Phase C) | Features don't change with position, size or turn; taught poses recognised ≥ 95 % and other hands rejected ≥ 95 % (noisy synthetic hands); 3-of-5 neighbour rule; one event per hold; nothing while paused or with the setting off; similarity warnings; hostile `poses.json` |
 
 The Windows CI job also: runs the Windows-only tests (real `SendInput` → `GetCursorPos` round trip, hotkey thread, single-instance mutex, screen metrics), builds the PyInstaller app, runs `Curzor.exe --self-test`, compiles `CurzorSetup.exe` with Inno Setup 7, **installs it silently, self-tests the installed copy, and uninstalls it**. The installer is uploaded as a build artifact.
 
