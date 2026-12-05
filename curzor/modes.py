@@ -59,6 +59,10 @@ class Mode(ABC):
         """True while a gesture is in progress (a pinch or drag) that a rebuild would cut short."""
         return False
 
+    def take_events(self) -> list:
+        """Gesture events the mode produced this frame for the bindings (Draw mode's shapes)."""
+        return []
+
 
 class PausedMode(Mode):
     """Does nothing. The pause gesture and hotkey are handled by the engine, in every mode."""

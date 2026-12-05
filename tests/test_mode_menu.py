@@ -127,12 +127,12 @@ def test_down_pauses_and_pause_resumes_to_previous_mode():
     assert st.mode == "presenter"
 
 
-@pytest.mark.parametrize("dx,dy", [(-0.25, 0), (0, 0), (0.05, 0.03)])
-def test_cancel_or_centre_fist_changes_nothing(dx, dy):
+@pytest.mark.parametrize("dx,dy", [(0, 0), (0.05, 0.03)])
+def test_centre_fist_cancels(dx, dy):
     eng, _ = rig()
     d = Driver(eng)
     highlight, st = d.choose(dx, dy)
-    assert highlight in ("cancel", "") and st.mode == "cursor" and not st.menu_open
+    assert highlight == "" and st.mode == "cursor" and not st.menu_open
 
 
 def test_menu_closes_on_timeout_and_on_helper_loss():

@@ -285,7 +285,7 @@ def test_bindings_dialog_edits_adds_removes_and_saves(app):
     rows = b.profiles[DEFAULT]
     assert rows[0] == Binding("helper.pinch.index.tap", "keys", "ctrl+shift+t")
     assert Binding("dominant.pinch.ring.hold", "window.close") in rows
-    assert all(r.trigger != "helper.swipe_down" for r in rows)  # the removed row
+    assert all(r.trigger != "draw.triangle" for r in rows)  # the removed (last) row
     assert b.profiles["Presenter"] == default_bindings().profiles["Presenter"]  # untouched
     assert b.apps == {"powerpnt.exe": "Presenter"}
 
@@ -386,7 +386,7 @@ def test_controller_mode_submenu_and_overlay(app, tmp_path):
     from curzor.ui.controller import Controller
 
     c = Controller(app, Settings(), tmp_path / "settings.json", paths.model_path(), dry_run=True)
-    assert [a.text() for a in c.mode_actions.values()] == ["Cursor", "Presenter"]
+    assert [a.text() for a in c.mode_actions.values()] == ["Cursor", "Presenter", "Draw"]
     c.mode_actions["presenter"].trigger()
     assert c.engine.modes.current_name == "presenter"
     c._on_mode_changed("presenter")
@@ -431,4 +431,154 @@ def test_taught_poses_load_and_appear_in_bindings_editor(app, tmp_path):
     items = [box.itemData(i) for i in range(box.count())]
     assert "helper.pose.rock" in items and "dominant.pose.rock" in items
     assert box.currentData() == "helper.pose.gone"  # a binding for a deleted pose still shows as it is
+    c.shutdown()
+
+
+
+# ------------------------------------------------------------------ Draw mode (Phase C)
+def test_draw_pad_hud_and_shapes_in_editor(app, tmp_path):
+    from curzor import paths
+    from curzor.gestures.strokes import save_shapes
+    from curzor.ui.controller import Controller
+    from curzor.ui.draw_pad import DrawPad
+    from curzor.ui.hud import Hud
+
+    pad = DrawPad()
+    pad.show_stroke([])
+    assert not pad.isVisible()
+    pad.show_stroke([(0.0, 0.0), (1.0, 0.5), (0.5, 1.0)])
+    assert pad.isVisible() and len(pad.points) == 3
+    pad.grab()
+    pad.show_stroke([])
+    assert not pad.isVisible()
+
+    hud = Hud()
+    st = EngineStatus("draw", "Draw", "Pinch to draw", True, "other", 0.0, "Right", last_shape="Drew: circle")
+    hud.show_report(FrameReport(status=st, fps=30.0, latency_ms=40.0))
+    assert hud.gesture == "Drew: circle"
+
+    ell = [[0, i / 10] for i in range(11)] + [[i / 10, 1] for i in range(1, 8)]
+    save_shapes({"ell": [ell]}, tmp_path / "shapes.json")
+    c = Controller(app, Settings(), tmp_path / "settings.json", paths.model_path(), dry_run=True)
+    names = {n for n, _ in c.engine._shapes.templates}
+    assert "ell" in names and "circle" in names
+    c.show_bindings()
+    box = c.bindings_dialog.table.cellWidget(0, 0)
+    items = [box.itemData(i) for i in range(box.count())]
+    assert "draw.ell" in items and "draw.circle" in items
+    c.engine.set_mode("draw")
+    st = EngineStatus("draw", "Draw", "Drawing", True, "other", 0.0, "Right", stroke=((0.0, 0.0), (1.0, 1.0)))
+    c._on_report(FrameReport(status=st, fps=30.0, latency_ms=40.0))
+    assert c.draw_pad.isVisible()
+    c._on_report(report(False))
+    assert not c.draw_pad.isVisible()
+    c.shutdown()
+
+
+# ------------------------------------------------------------------ teaching wizards (Phase C)
+def _hand_report(pose, n_hands=1, dominant=0, helper=-1, captured=(0, ())):
+    hands = [make_hand(pose)] + [make_hand("relaxed", x=0.8, handedness="Left")] * (n_hands - 1)
+    st = EngineStatus("cursor", "Cursor", "Move", True, "other", 0.0, "Right", dominant_index=dominant,
+                      helper_index=helper, captured_id=captured[0], captured_stroke=captured[1])
+    return FrameReport(status=st, fps=30.0, latency_ms=40.0, hands=hands)
+
+
+def test_teach_pose_flow(app):
+    from curzor.gestures.taught import PoseLibrary
+    from curzor.ui.teach_dialog import COUNTDOWN_S, POSE_SAMPLE_S, TeachDialog
+
+    dlg = TeachDialog(Settings(), PoseLibrary({}), [])
+    got, sampling = [], []
+    dlg.pose_taught.connect(lambda n, s: got.append((n, s)))
+    dlg.sampling_changed.connect(sampling.append)
+    dlg.pose_name.setText("Bad Name")
+    dlg.start_pose(now=0.0)
+    assert dlg.state == "idle" and "name" in dlg.pose_msg.text().lower()
+    dlg.pose_name.setText("rock")
+    dlg.start_pose(now=0.0)
+    assert dlg.state == "countdown"
+    dlg.add_report(_hand_report("fist"), now=0.5)
+    assert dlg.samples == []  # nothing recorded during the countdown
+    dlg.tick(now=COUNTDOWN_S + 0.01)
+    assert dlg.state == "recording" and sampling == [True]
+    for i in range(45):
+        dlg.add_report(_hand_report("fist"), now=COUNTDOWN_S + 0.02 + i * 0.04)
+    dlg.tick(now=COUNTDOWN_S + POSE_SAMPLE_S + 0.1)
+    assert dlg.state == "done" and sampling == [True, False]
+    assert len(dlg.samples) == 45
+    assert "fist" in dlg.pose_msg.text().lower()  # the built-in fist warning
+    assert dlg.save_pose_btn.isEnabled()
+    dlg.save_pose()
+    assert got and got[0][0] == "rock" and len(got[0][1]) == 45
+
+
+def test_teach_pose_needs_enough_samples_of_the_chosen_hand(app):
+    from curzor.gestures.taught import PoseLibrary
+    from curzor.ui.teach_dialog import COUNTDOWN_S, POSE_SAMPLE_S, TeachDialog
+
+    dlg = TeachDialog(Settings(), PoseLibrary({}), [])
+    dlg.pose_name.setText("three")
+    dlg.hand_box.setCurrentIndex(dlg.hand_box.findData("helper"))
+    dlg.start_pose(now=0.0)
+    dlg.tick(now=COUNTDOWN_S + 0.01)
+    for i in range(45):  # only a dominant hand is seen
+        dlg.add_report(_hand_report("two"), now=COUNTDOWN_S + 0.02 + i * 0.04)
+    dlg.tick(now=COUNTDOWN_S + POSE_SAMPLE_S + 0.1)
+    assert dlg.state == "done" and len(dlg.samples) == 0
+    assert not dlg.save_pose_btn.isEnabled() and "helper" in dlg.pose_msg.text().lower()
+
+
+def test_record_shape_flow(app):
+    from curzor.gestures.taught import PoseLibrary
+    from curzor.ui.teach_dialog import TeachDialog
+
+    dlg = TeachDialog(Settings(), PoseLibrary({}), ["ell"])
+    got, capture = [], []
+    dlg.shape_recorded.connect(lambda n, s: got.append((n, s)))
+    dlg.capture_changed.connect(capture.append)
+    dlg.shape_name.setText("circle")  # built-in name
+    dlg.start_shape()
+    assert not capture and "built-in" in dlg.shape_msg.text().lower()
+    dlg.shape_name.setText("zed")
+    dlg.start_shape()
+    assert capture == [True] and dlg.shape_state == "recording"
+    stroke = tuple((float(i), float(i % 5)) for i in range(20))
+    dlg.add_report(_hand_report("relaxed", captured=(0, ())))
+    for k in (1, 1, 2, 3):  # the same capture reported twice counts once
+        dlg.add_report(_hand_report("relaxed", captured=(k, stroke)))
+    assert len(dlg.shape_samples) == 3 and dlg.shape_state == "done" and capture == [True, False]
+    dlg.save_shape()
+    assert got[0][0] == "zed" and len(got[0][1]) == 3
+    assert [dlg.shapes_list.item(i).text() for i in range(dlg.shapes_list.count())] == ["ell"]
+
+
+def test_controller_teach_saves_and_updates_engine(app, tmp_path):
+    from curzor import paths
+    from curzor.gestures.strokes import load_shapes
+    from curzor.gestures.taught import load_poses, sample_of
+    from curzor.hand import HandFeatures
+    from curzor.ui.controller import Controller
+
+    c = Controller(app, Settings(), tmp_path / "settings.json", paths.model_path(), dry_run=True)
+    c.show_teach()
+    dlg = c.teach_dialog
+    s = sample_of(HandFeatures.from_observation(make_hand("pinch_pinky"), mirror=False))
+    dlg.pose_taught.emit("rock", [s] * 25)
+    assert "rock" in load_poses(tmp_path / "poses.json") and "rock" in c.engine._poses.samples
+    c.engine.set_mode("presenter")
+    dlg.capture_changed.emit(True)
+    assert c.engine.modes.current_name == "draw" and c.engine.modes.modes["draw"].capture_only
+    dlg.capture_changed.emit(False)
+    assert c.engine.modes.current_name == "presenter" and not c.engine.modes.modes["draw"].capture_only
+    ell = [(0.0, i / 10) for i in range(11)] + [(i / 10, 1.0) for i in range(1, 8)]
+    dlg.shape_recorded.emit("ell", [ell] * 3)
+    assert "ell" in load_shapes(tmp_path / "shapes.json")
+    assert "ell" in {n for n, _ in c.engine._shapes.templates}
+    c.show_bindings()
+    box = c.bindings_dialog.table.cellWidget(0, 0)
+    items = [box.itemData(i) for i in range(box.count())]
+    assert "helper.pose.rock" in items and "draw.ell" in items
+    dlg.pose_deleted.emit("rock")
+    dlg.shape_deleted.emit("ell")
+    assert "rock" not in load_poses(tmp_path / "poses.json") and "ell" not in load_shapes(tmp_path / "shapes.json")
     c.shutdown()

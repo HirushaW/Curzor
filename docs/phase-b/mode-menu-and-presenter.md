@@ -15,7 +15,7 @@ always shown in the HUD.
    `mode_menu_hold_ms`. The stillness test is the pause gesture's, applied to the helper hand.
    The menu doesn't open while paused (resume is the cursor hand's palm or Ctrl+Alt+H, as before).
 3. **Choose.** The menu has four items around the point where it opened:
-   up = **Cursor**, right = **Presenter**, down = **Pause**, left = **Cancel**. Moving the helper
+   up = **Cursor**, right = **Presenter**, down = **Pause**, left = **Cancel** (Phase C replaced it with **Draw**; a fist without moving cancels). Moving the helper
    palm at least `MENU_SELECT_DISTANCE` (0.8 hand sizes) from that point highlights the item in
    that direction; nearer than that highlights nothing. **Making a fist** with the helper hand
    chooses the highlighted item. A fist with nothing highlighted closes the menu without a change.

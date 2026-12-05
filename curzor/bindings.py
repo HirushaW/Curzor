@@ -20,6 +20,7 @@ from curzor.actions import Action
 from curzor.commands import COMMANDS, build_actions
 from curzor.gestures.finger_pinch import FINGERS, FingerEvent
 from curzor.gestures.motion import MotionEvent
+from curzor.draw_mode import DrawEvent
 from curzor.gestures.taught import PoseEvent, valid_pose_name
 
 log = logging.getLogger(__name__)
@@ -44,12 +45,16 @@ def valid_trigger(trigger: str) -> bool:
     if trigger in _TRIGGER_SET:
         return True
     parts = trigger.split(".") if isinstance(trigger, str) else []
+    if len(parts) == 2 and parts[0] == "draw":
+        return valid_pose_name(parts[1])  # shape names follow the same rule as pose names
     return len(parts) == 3 and parts[0] in ROLES and parts[1] == "pose" and valid_pose_name(parts[2])
 
 
 def trigger_of(event: Any) -> str | None:
     if isinstance(event, FingerEvent):
         return f"{event.role}.pinch.{event.finger}.{event.kind}" if event.kind in ("tap", "hold") else None
+    if isinstance(event, DrawEvent):
+        return f"draw.{event.name}"
     if isinstance(event, PoseEvent):
         return f"{event.role}.pose.{event.name}"
     if isinstance(event, MotionEvent):
@@ -62,6 +67,8 @@ def trigger_of(event: Any) -> str | None:
 def trigger_label(trigger: str) -> str:
     """'helper.pinch.ring.tap' -> 'Helper hand: ring pinch (tap)'."""
     parts = trigger.split(".")
+    if parts[0] == "draw":
+        return f"Draw: {parts[1]}"
     who = "Helper hand" if parts[0] == "helper" else "Cursor hand"
     if parts[1] == "pinch":
         return f"{who}: {parts[2]} pinch ({'quick' if parts[3] == 'tap' else 'hold'})"
@@ -105,6 +112,11 @@ def default_bindings() -> BindingSet:
                 Binding("helper.swipe_right", "keys", "alt+right"),
                 Binding("helper.swipe_up", "window.task_view"),
                 Binding("helper.swipe_down", "window.show_desktop"),
+                Binding("draw.circle", "keys", "win+shift+s"),
+                Binding("draw.check", "keys", "ctrl+s"),
+                Binding("draw.zigzag", "keys", "ctrl+z"),
+                Binding("draw.square", "window.maximize"),
+                Binding("draw.triangle", "window.task_view"),
             ),
             "Presenter": (
                 Binding("helper.swipe_left", "keys", "right"),

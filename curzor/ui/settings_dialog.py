@@ -157,6 +157,7 @@ class SettingsDialog(QDialog):
     calibrate_requested = Signal()
     handedness_requested = Signal()
     bindings_requested = Signal()
+    teach_requested = Signal()
 
     def __init__(self, settings: Settings) -> None:
         super().__init__()
@@ -238,6 +239,10 @@ class SettingsDialog(QDialog):
             btn.setToolTip("Choose what each finger pinch, swipe and knob turn does, per app.")
             btn.clicked.connect(self.bindings_requested.emit)
             form.addRow("", btn)
+            teach = QPushButton("Teach gestures...")
+            teach.setToolTip("Teach your own hand poses and drawn shapes.")
+            teach.clicked.connect(self.teach_requested.emit)
+            form.addRow("", teach)
         scroll = QScrollArea()
         scroll.setWidget(inner)
         scroll.setWidgetResizable(True)

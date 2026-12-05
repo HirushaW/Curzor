@@ -17,6 +17,8 @@ from curzor.bindings import BindingSet, Dispatcher
 from curzor.config import Settings
 from curzor.cursor.mapper import Rect
 from curzor.cursor_mode import CursorMode
+from curzor.draw_mode import DrawEvent, DrawMode
+from curzor.gestures.strokes import Recognizer, builtin_templates
 from curzor.presenter_mode import PresenterMode
 from curzor.gestures.finger_pinch import FingerEvent, FingerPinches
 from curzor.gestures.motion import MotionEvent, MotionGestures
@@ -52,6 +54,10 @@ class EngineStatus:
     menu_open: bool = False      # mode menu: open, the highlighted item, and the opening hold 0..1
     menu_highlight: str = ""
     menu_progress: float = 0.0
+    last_shape: str = ""         # Draw mode: "Drew: circle" / "Not recognised", for 1.5 s
+    stroke: tuple[tuple[float, float], ...] = ()  # Draw mode: the stroke being drawn, for the pad
+    captured_id: int = 0         # shape recording: number of strokes captured so far, and the last one
+    captured_stroke: tuple[tuple[float, float], ...] = ()
     dominant_index: int = -1     # position of each role's hand in this frame's observations
     helper_index: int = -1
 
@@ -90,7 +96,9 @@ class Engine:
         on_mode_change: Callable[[str], None] | None = None,
         dispatcher: Dispatcher | None = None,
         poses: PoseLibrary | None = None,
+        shapes: Recognizer | None = None,
     ) -> None:
+        self._shapes = shapes if shapes is not None else Recognizer(builtin_templates())
         self._lock = threading.RLock()
         self.dispatcher = dispatcher
         self._poses = poses if poses is not None else PoseLibrary({})
@@ -122,8 +130,8 @@ class Engine:
         self.motion = (MotionGestures("helper")
                        if g.motion_gestures and settings.tracking.two_hands else None)
         self._last_motion: tuple[str, float] | None = None  # (text, time) for the HUD
-        self._queued_events: list[FingerEvent | MotionEvent | PoseEvent] = []
-        self.last_events: tuple[FingerEvent | MotionEvent | PoseEvent, ...] = ()
+        self._queued_events: list[FingerEvent | MotionEvent | PoseEvent | DrawEvent] = []
+        self.last_events: tuple[FingerEvent | MotionEvent | PoseEvent | DrawEvent, ...] = ()
         self.pause_gesture = PauseGesture(settings.pause)
         tr = settings.tracking
         self.roles = RoleTracker(tr.dominant_hand.capitalize(), g.hand_lost_ms / 1000.0) if tr.two_hands else None
@@ -134,7 +142,8 @@ class Engine:
                      if g.mode_menu and tr.two_hands else None)
         dbl = self._double_click_ms()
         self.modes = ModeManager({"cursor": CursorMode(settings, dbl, self._cursor_pos),
-                                  "presenter": PresenterMode(settings, dbl, self._cursor_pos)}, initial=initial)
+                                  "presenter": PresenterMode(settings, dbl, self._cursor_pos),
+                                  "draw": DrawMode(settings, self._shapes)}, initial=initial)
 
     # ------------------------------------------------------------------ control
     def update_settings(self, settings: Settings) -> None:
@@ -186,6 +195,21 @@ class Engine:
             g = self.settings.gestures
             self.taught = ({"dominant": TaughtPoseDetector("dominant", poses),
                             "helper": TaughtPoseDetector("helper", poses)} if g.taught_poses and poses else {})
+
+    def set_shapes(self, shapes: Recognizer) -> None:
+        """New shape templates (after recording one): used from the next stroke on."""
+        with self._lock:
+            self._shapes = shapes
+            draw = self.modes.modes.get("draw")
+            if isinstance(draw, DrawMode):
+                draw.recognizer = shapes
+
+    def capture_strokes(self, on: bool) -> None:
+        """Shape recording: Draw mode keeps finished strokes (status.captured_*) and runs nothing."""
+        with self._lock:
+            draw = self.modes.modes.get("draw")
+            if isinstance(draw, DrawMode):
+                draw.capture_only = on
 
     def set_mode(self, name: str, t: float | None = None) -> None:
         """Switch to a mode by name (tray menu). Choosing a mode while paused also resumes."""
@@ -330,9 +354,12 @@ class Engine:
         ctx = FrameContext(t=t, hand=hand, pose=pose, lost=lost, screen=self._screen(), other_hands=others,
                            helper=helper, helper_pose=helper_pose, events=self.last_events)
         self._send(self.modes.current.update(ctx))
+        drawn = self.modes.current.take_events()
+        if drawn:
+            self.last_events = self.last_events + tuple(drawn)
         menu_open = self.menu is not None and self.menu.open
         if self.dispatcher is not None and not menu_open:
-            if self.modes.current_name == "cursor":
+            if self.modes.current_name in ("cursor", "draw"):
                 self._send(self.dispatcher.handle(self.last_events, t))
             elif self.modes.current_name == "presenter":
                 self._send(self.dispatcher.handle(self.last_events, t, profile=PRESENTER_PROFILE))
@@ -362,6 +389,10 @@ class Engine:
             helper_pinch=self.pinches["helper"].held or "" if self.pinches else "",
             command_prompt=self.dispatcher.prompt if self.dispatcher is not None else "",
             profile=self.dispatcher.profile_name if self.dispatcher is not None else "",
+            last_shape=mode.shown_result(t) if isinstance(mode, DrawMode) else "",
+            stroke=tuple(mode.stroke[::2]) if isinstance(mode, DrawMode) else (),
+            captured_id=self.modes.modes["draw"].captured[0],
+            captured_stroke=self.modes.modes["draw"].captured[1],
             menu_open=menu_open and self.menu is not None and self.menu.open,
             menu_highlight=self.menu.highlight if self.menu is not None else "",
             menu_progress=self.menu.progress(t) if self.menu is not None and not self.modes.paused else 0.0,
