@@ -33,8 +33,9 @@ MAX_PROFILE_NAME = 40
 class BindingsDialog(QDialog):
     saved = Signal(object)  # BindingSet
 
-    def __init__(self, bindings: BindingSet, parent=None) -> None:
+    def __init__(self, bindings: BindingSet, parent=None, extra_triggers: tuple[str, ...] = ()) -> None:
         super().__init__(parent)
+        self.extra_triggers = tuple(extra_triggers)  # taught poses, drawn shapes
         self.setWindowTitle("Curzor gesture bindings")
         self.resize(760, 560)
         self._rows: dict[str, list[tuple[str, str, str]]] = {}
@@ -183,7 +184,7 @@ class BindingsDialog(QDialog):
         r = self.table.rowCount()
         self.table.insertRow(r)
         tbox = QComboBox()
-        for t in TRIGGERS:
+        for t in TRIGGERS + self.extra_triggers + ((trig,) if trig not in TRIGGERS + self.extra_triggers else ()):
             tbox.addItem(trigger_label(t), t)
         cbox = QComboBox()
         for cid, spec in COMMANDS.items():
@@ -249,7 +250,7 @@ class BindingsDialog(QDialog):
 
     def add_row(self) -> None:
         used = {t for t, _c, _a in self._table_rows()}
-        trig = next((t for t in TRIGGERS if t not in used), TRIGGERS[0])
+        trig = next((t for t in TRIGGERS + self.extra_triggers if t not in used), TRIGGERS[0])
         self._append_row(trig, "media.play_pause", "")
         self.table.selectRow(self.table.rowCount() - 1)
         self._validate()

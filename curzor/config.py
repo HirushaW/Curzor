@@ -147,6 +147,8 @@ class GestureSettings:
                               help="Two-hand mode: hold the helper hand open and still to open the mode menu, "
                                    "move it toward a mode and make a fist to choose.")
     mode_menu_hold_ms: int = setting(600, label="Mode menu hold time", min=300, max=2000, step=50, unit="ms")
+    taught_poses: bool = setting(False, label="Taught poses for commands",
+                                 help="Recognise the poses you taught Curzor, so they can be bound to commands.")
     finger_pinches: bool = setting(False, label="Finger pinches for commands",
                                    help="Recognise thumb pinches to each finger, on both hands, so they can be "
                                         "bound to commands. Index and middle on the cursor hand stay click and right click.")

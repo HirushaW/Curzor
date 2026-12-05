@@ -34,6 +34,6 @@ hotkey thread: Ctrl+Alt+H (platform_win/win32.py)
 | B: bindings and commands (built, [phase-b/bindings-and-commands.md](phase-b/bindings-and-commands.md)) | `bindings.Dispatcher` turns events into `KeyChord` / `SystemCommand` actions in Cursor mode only; profiles live in `bindings.json` next to `settings.json` |
 | B: mode menu and Presenter (built, [phase-b/mode-menu-and-presenter.md](phase-b/mode-menu-and-presenter.md)) | `gestures/mode_menu.ModeMenu` reads the helper hand and returns a choice; `PresenterMode` wraps `CursorMode` and turns its clicks into slide keys. More modes are new `Mode` subclasses registered in `ModeManager`; `exit()` must release what it holds |
 | C: air-drawn shapes (recogniser built, [phase-c/strokes.md](phase-c/strokes.md)) | `gestures/strokes.Recognizer` ($P/$Q point clouds) matches a list of points; Draw mode will feed it fingertip strokes |
-| C: taught poses | A kNN recogniser next to `gestures/pose.py`, fed the same `HandFeatures` |
+| C: taught poses (built, [phase-c/taught-poses.md](phase-c/taught-poses.md)) | `gestures/taught.PoseLibrary` (kNN) and `TaughtPoseDetector` add `PoseEvent`s; triggers `<role>.pose.<name>`; samples in `poses.json` |
 | D: keyboard / writing | `KEYBDINPUT` is already defined in `win32.py`; a Keyboard mode emits key actions |
 | profiles | `Settings` is immutable and versioned (`schema_version`), so a profile is just another settings file |
