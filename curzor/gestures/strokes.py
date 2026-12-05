@@ -205,26 +205,28 @@ def load_shapes(path: Path) -> dict[str, list[list[Point]]]:
         except OSError:
             pass
         return shapes
-    raw = data.get("shapes") if isinstance(data, dict) else None
+    return {**shapes, **shapes_from_data(data.get("shapes") if isinstance(data, dict) else None)}
+
+
+def shapes_from_data(raw: Any) -> dict[str, list[list[Point]]]:
+    """The user's shapes from untrusted data ({name: [sample, ...]}): bad names and samples dropped.
+
+    Names follow the pose-name rule (they become ``draw.<name>`` triggers) and can't be built-in names.
+    """
+    from curzor.gestures.taught import valid_pose_name
+
+    out: dict[str, list[list[Point]]] = {}
     if not isinstance(raw, dict):
-        return shapes
-    added = 0
+        return out
     for name, samples in raw.items():
-        if not isinstance(name, str) or not name.strip() or len(name) > 40 or not isinstance(samples, list):
+        if len(out) >= MAX_SHAPES:
+            break
+        if not valid_pose_name(name) or name in BUILTIN_SHAPES or not isinstance(samples, list):
             continue
-        name = name.strip()
-        if name not in shapes:
-            if added >= MAX_SHAPES:
-                continue
-            kept = [s for s in (_clean_sample(x) for x in samples[:MAX_SAMPLES]) if s is not None]
-            if kept:
-                shapes[name] = kept
-                added += 1
-        else:  # extra samples for a built-in shape
-            builtin = shapes[name]
-            extra = [s for s in (_clean_sample(x) for x in samples[:MAX_SAMPLES]) if s is not None]
-            shapes[name] = builtin + [s for s in extra if s not in builtin][: MAX_SAMPLES - len(builtin)]
-    return shapes
+        kept = [s for s in (_clean_sample(x) for x in samples[:MAX_SAMPLES]) if s is not None]
+        if kept:
+            out[name] = kept
+    return out
 
 
 def save_shapes(shapes: dict[str, list[Sequence[Point]]], path: Path) -> None:

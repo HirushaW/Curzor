@@ -183,7 +183,11 @@ def load_poses(path: Path) -> dict[str, list[np.ndarray]]:
         except OSError:
             pass
         return {}
-    raw = data.get("poses") if isinstance(data, dict) else None
+    return poses_from_data(data.get("poses") if isinstance(data, dict) else None)
+
+
+def poses_from_data(raw: Any) -> dict[str, list[np.ndarray]]:
+    """Taught poses from untrusted data ({name: [sample, ...]}): bad names and samples dropped."""
     out: dict[str, list[np.ndarray]] = {}
     if not isinstance(raw, dict):
         return out

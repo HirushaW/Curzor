@@ -84,13 +84,13 @@ def test_user_template_and_round_trip(tmp_path):
     # a user-recorded "L": down then right
     ell = [(0, i / 10) for i in range(11)] + [(i / 10, 1) for i in range(1, 8)]
     shapes = dict(builtin_templates())
-    shapes["L"] = [distort(dense(ell, 60), rng, jitter=0.01, max_rot=5) for _ in range(3)]
+    shapes["ell"] = [distort(dense(ell, 60), rng, jitter=0.01, max_rot=5) for _ in range(3)]
     path = tmp_path / "shapes.json"
     save_shapes(shapes, path)
     loaded = load_shapes(path)
     assert set(loaded) == set(shapes)
     rec = Recognizer(loaded)
-    hits = sum(rec.recognize(distort(dense(ell), rng, max_rot=10)).name == "L" for _ in range(50))
+    hits = sum(rec.recognize(distort(dense(ell), rng, max_rot=10)).name == "ell" for _ in range(50))
     assert hits >= 45
 
 
@@ -103,11 +103,14 @@ def test_damaged_and_hostile_shape_files_load_safely(tmp_path):
         "shapes": {
             "ok": [[[0, 0], [1, 1], [2, 0], [3, 1], [4, 0]] * 3],
             "": [[[0, 0], [1, 1]]],                       # no name
+            "My C": [[[0, 0], [1, 1], [2, 0], [3, 1], [4, 0]] * 3],  # not a bindable name
+            "circle": [[[0, 0], [1, 1], [2, 0], [3, 1], [4, 0]] * 3],  # a built-in name
             "bad": [[[0, "x"]], "nope", [[1, 2, 3]]],    # no usable sample
             "huge": [[[i, i] for i in range(5000)]],     # too many points
         }
     }), encoding="utf-8")
     got = load_shapes(p)
-    assert "ok" in got and "" not in got and "bad" not in got and "huge" not in got
+    assert "ok" in got and "" not in got and "bad" not in got and "huge" not in got and "My C" not in got
+    assert got["circle"] == builtin_templates()["circle"]
     assert set(BUILTIN_SHAPES) <= set(got)  # built-ins are always there
     assert load_shapes(tmp_path / "missing.json") == builtin_templates()

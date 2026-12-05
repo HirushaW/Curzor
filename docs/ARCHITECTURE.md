@@ -36,4 +36,4 @@ hotkey thread: Ctrl+Alt+H (platform_win/win32.py)
 | C: air-drawn shapes (built, [phase-c/strokes.md](phase-c/strokes.md), [phase-c/draw-mode.md](phase-c/draw-mode.md)) | `gestures/strokes.Recognizer` ($P/$Q point clouds); `DrawMode` records pinch strokes and hands `DrawEvent`s to the bindings through `Mode.take_events()`; `ui/teach_dialog.py` records poses and shapes (`Engine.capture_strokes`) |
 | C: taught poses (built, [phase-c/taught-poses.md](phase-c/taught-poses.md)) | `gestures/taught.PoseLibrary` (kNN) and `TaughtPoseDetector` add `PoseEvent`s; triggers `<role>.pose.<name>`; samples in `poses.json` |
 | D: keyboard / writing | `KEYBDINPUT` is already defined in `win32.py`; a Keyboard mode emits key actions |
-| profiles | `Settings` is immutable and versioned (`schema_version`), so a profile is just another settings file |
+| C: gesture files (built, [phase-c/profile-files.md](phase-c/profile-files.md)) | `profile_file.py`: bindings + taught poses + user shapes in one `.curzor.json`, validated with the same loaders as their own files |

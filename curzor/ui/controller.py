@@ -8,7 +8,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtGui import QAction, QGuiApplication
-from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
+from PySide6.QtWidgets import QApplication, QFileDialog, QMenu, QMessageBox, QSystemTrayIcon
 
 from curzor import __version__
 from curzor.actions import InputSink, RecordingSink
@@ -20,6 +20,7 @@ from curzor.config import Settings, save_settings
 from curzor.cursor.mapper import Rect
 from curzor.engine import Engine
 from curzor.pipeline import FrameReport, Pipeline
+from curzor.profile_file import SUFFIX, GestureSet, ProfileError, merge, read_profile, summary, write_profile
 from curzor.ui.bindings_dialog import BindingsDialog
 from curzor.ui.calibration_dialog import CalibrationDialog
 from curzor.ui.draw_pad import DrawPad
@@ -155,6 +156,8 @@ class Controller(QObject):
         menu.addAction("Calibrate left/right hands...", self.show_handedness)
         menu.addAction("Gesture bindings...", self.show_bindings)
         menu.addAction("Teach gestures...", self.show_teach)
+        menu.addAction("Export gestures...", self._ask_export)
+        menu.addAction("Import gestures...", self._ask_import)
         menu.addSeparator()
         menu.addAction("About Curzor", self.show_about)
         menu.addAction("Quit", self.app.quit)
@@ -371,6 +374,53 @@ class Controller(QObject):
             if self._mode_before_capture is not None:
                 self.engine.set_mode(self._mode_before_capture)
                 self._mode_before_capture = None
+
+    # ------------------------------------------------------- profile files
+    def _gesture_set(self) -> GestureSet:
+        return GestureSet(self.engine.dispatcher.bindings, dict(self.engine._poses.samples), dict(self.user_shapes))
+
+    def export_profile(self, path: Path) -> None:
+        write_profile(self._gesture_set(), path)
+
+    def import_profile(self, path: Path, replace: bool) -> str:
+        """Returns a message for the user. A refused file changes nothing."""
+        try:
+            imported = read_profile(path)
+        except ProfileError as exc:
+            return str(exc)
+        g = merge(self._gesture_set(), imported, replace)
+        self.apply_bindings(g.bindings)
+        if self.bindings_dialog is not None and not self.bindings_dialog.isVisible():
+            self.bindings_dialog.set_bindings(g.bindings)
+        self._store_poses(g.poses)
+        self.user_shapes = {n: [list(map(tuple, s)) for s in ss] for n, ss in g.shapes.items()}
+        self._store_shapes()
+        return f"Imported {summary(imported)}."
+
+    def _ask_export(self) -> None:
+        path, _ = QFileDialog.getSaveFileName(None, "Export gestures", f"my-gestures{SUFFIX}",
+                                              f"Curzor gestures (*{SUFFIX})")
+        if not path:
+            return
+        try:
+            self.export_profile(Path(path))
+        except OSError as exc:
+            QMessageBox.warning(None, "Curzor", f"Could not export: {exc}")
+
+    def _ask_import(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(None, "Import gestures", "", f"Curzor gestures (*{SUFFIX});;All files (*)")
+        if not path:
+            return
+        box = QMessageBox(QMessageBox.Icon.Question, "Import gestures",
+                          "Merge keeps your gestures and adds the file's (the file wins on a name clash). "
+                          "Replace uses only the file's.")
+        merge_btn = box.addButton("Merge", QMessageBox.ButtonRole.AcceptRole)
+        replace_btn = box.addButton("Replace", QMessageBox.ButtonRole.DestructiveRole)
+        box.addButton(QMessageBox.StandardButton.Cancel)
+        box.exec()
+        if box.clickedButton() not in (merge_btn, replace_btn):
+            return
+        QMessageBox.information(None, "Curzor", self.import_profile(Path(path), box.clickedButton() is replace_btn))
 
     def _extra_triggers(self) -> tuple[str, ...]:
         poses = tuple(f"{role}.pose.{name}" for name in self.engine._poses.samples for role in ROLES)

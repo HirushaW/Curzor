@@ -582,3 +582,37 @@ def test_controller_teach_saves_and_updates_engine(app, tmp_path):
     dlg.shape_deleted.emit("ell")
     assert "rock" not in load_poses(tmp_path / "poses.json") and "ell" not in load_shapes(tmp_path / "shapes.json")
     c.shutdown()
+
+
+def test_controller_export_and_import_gestures(app, tmp_path):
+    from curzor import paths
+    from curzor.bindings import Binding, BindingSet, load_bindings
+    from curzor.gestures.strokes import load_shapes
+    from curzor.gestures.taught import load_poses, sample_of
+    from curzor.hand import HandFeatures
+    from curzor.profile_file import GestureSet, write_profile
+    from curzor.ui.controller import Controller
+
+    a = tmp_path / "a"
+    c = Controller(app, Settings(), a / "settings.json", paths.model_path(), dry_run=True)
+    out = tmp_path / "mine.curzor.json"
+    c.export_profile(out)
+    assert out.exists()
+    s = sample_of(HandFeatures.from_observation(make_hand("pinch_pinky"), mirror=False))
+    ell = [(0.0, i / 10) for i in range(11)] + [(i / 10, 1.0) for i in range(1, 8)]
+    other = GestureSet(BindingSet({"Games": (Binding("helper.swipe_up", "keys", "space"),)}),
+                       {"rock": [s] * 5}, {"ell": [ell] * 2})
+    f = tmp_path / "games.curzor.json"
+    write_profile(other, f)
+    msg = c.import_profile(f, replace=False)
+    assert "1 binding profile" in msg
+    assert "Games" in c.engine.dispatcher.bindings.profiles and "Default" in c.engine.dispatcher.bindings.profiles
+    assert "rock" in c.engine._poses.samples and "ell" in {n for n, _ in c.engine._shapes.templates}
+    assert "Games" in load_bindings(a / "bindings.json").profiles
+    assert "rock" in load_poses(a / "poses.json") and "ell" in load_shapes(a / "shapes.json")
+    bad = tmp_path / "bad.curzor.json"
+    bad.write_text("nope", encoding="utf-8")
+    before = c.engine.dispatcher.bindings
+    assert "isn't" in c.import_profile(bad, replace=True)
+    assert c.engine.dispatcher.bindings is before  # a refused file changes nothing
+    c.shutdown()
