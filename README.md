@@ -48,6 +48,7 @@ powershell -ExecutionPolicy Bypass -File packaging\build.ps1
 | [docs/TESTING.md](docs/TESTING.md) | What the tests cover, what CI verifies on Windows, and the hands-on test checklist |
 | [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md) | Plan v0.2: modes, gesture map, roadmap (phases A–E), risks |
 | [docs/RESEARCH.md](docs/RESEARCH.md) | Research report and pinned stack |
+| [docs/HAND_MOTION_RESEARCH.md](docs/HAND_MOTION_RESEARCH.md) | What a webcam can measure of hand motion, lessons from robotics and HCI, gesture recommendations by phase |
 | [docs/INSTALLER.md](docs/INSTALLER.md) | Packaging and installer plan |
 | [docs/SOURCES.md](docs/SOURCES.md) | Verification log of versions, licences and documentation facts |
 
