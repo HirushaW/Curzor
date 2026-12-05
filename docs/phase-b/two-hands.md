@@ -7,7 +7,7 @@ Capability map: [capability-map.md](capability-map.md). Depends on: the v1.0 eng
 
 - **Two-hand mode** (Settings → Tracking, off by default). The *dominant* hand drives the cursor
   and makes every v1.0 gesture. The other hand is the *helper* hand. In this module the helper
-  does nothing yet; it is tracked, given to every mode as `FrameContext.helper`, and shown in the
+  does nothing yet; it is tracked, given to every mode as `FrameContext.helper` together with its confirmed pose (`FrameContext.helper_pose`, also in `EngineStatus`), and shown in the
   HUD and the camera preview. Later modules (finger-pinches, mode-menu) give it its jobs.
 - **Dominant hand** setting: right (default) or left.
 - **"Raise your right hand" calibration** (tray menu and Settings → Tracking): Curzor looks at one

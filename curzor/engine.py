@@ -36,6 +36,7 @@ class EngineStatus:
     handedness: str
     two_hands: bool = False      # two-hand mode is on
     helper_present: bool = False
+    helper_pose: str = Pose.NONE.value
     dominant_index: int = -1     # position of each role's hand in this frame's observations
     helper_index: int = -1
 
@@ -96,6 +97,7 @@ class Engine:
         self.settings = settings
         g = settings.gestures
         self.stabilizer = PoseStabilizer(g.confirm_frames)
+        self.helper_stabilizer = PoseStabilizer(g.confirm_frames)
         self.pause_gesture = PauseGesture(settings.pause)
         tr = settings.tracking
         self.roles = RoleTracker(tr.dominant_hand.capitalize(), g.hand_lost_ms / 1000.0) if tr.two_hands else None
@@ -160,6 +162,7 @@ class Engine:
         self._send(actions)
         self.sink.release_all()
         self.stabilizer.reset()
+        self.helper_stabilizer.reset()
         log.info("Mode -> %s", self.modes.current_name)
         if self._on_mode_change is not None:
             try:
@@ -205,6 +208,13 @@ class Engine:
         else:
             pose = self.stabilizer.stable  # brief gap: keep the last confirmed pose
 
+        if helper is not None:  # a helper that vanishes resets at once: a stale pose must not linger
+            helper_pose = self.helper_stabilizer.update(
+                classify_pose(helper, g.extend_ratio, g.fold_ratio, s.pause.spread_min))
+        else:
+            self.helper_stabilizer.reset()
+            helper_pose = Pose.NONE
+
         if lost:
             self.pause_gesture.reset()
             self._last_label = None
@@ -213,7 +223,7 @@ class Engine:
 
         others = tuple(h for h in feats if h is not hand)
         ctx = FrameContext(t=t, hand=hand, pose=pose, lost=lost, screen=self._screen(), other_hands=others,
-                           helper=helper)
+                           helper=helper, helper_pose=helper_pose)
         self._send(self.modes.current.update(ctx))
         if lost:
             self.sink.release_all()
@@ -232,6 +242,7 @@ class Engine:
             handedness=hand.handedness if hand is not None else "",
             two_hands=self.roles is not None,
             helper_present=helper is not None,
+            helper_pose=helper_pose.value,
             dominant_index=_index_of(feats, hand),
             helper_index=_index_of(feats, helper),
         )

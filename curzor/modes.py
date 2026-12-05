@@ -31,6 +31,7 @@ class FrameContext:
     screen: Rect                   # virtual desktop rectangle in pixels
     other_hands: tuple[HandFeatures, ...] = field(default_factory=tuple)  # every non-controlling hand
     helper: HandFeatures | None = None  # two-hand mode: the helper hand, if seen this frame
+    helper_pose: Pose = Pose.NONE       # its confirmed (stabilised) pose, for the mode menu and commands
 
 
 class Mode(ABC):
