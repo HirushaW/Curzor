@@ -26,6 +26,52 @@ class CameraError(RuntimeError):
     pass
 
 
+PROBE_S = 1.0          # how long "auto" measures a backend's real frame rate
+GOOD_ENOUGH = 0.75     # a backend delivering this share of the asked-for fps is kept without trying others
+_chosen: dict[tuple, str] = {}  # (index, width, height, fps) -> backend that won the probe, this run
+
+
+def measure_fps(cap, seconds: float = PROBE_S) -> float:
+    """Frames actually delivered per second (cameras often report 30 but send 15)."""
+    n, start = 0, time.monotonic()
+    while time.monotonic() - start < seconds:
+        ok, frame = cap.read()
+        if ok and frame is not None:
+            n += 1
+    elapsed = time.monotonic() - start
+    return n / elapsed if elapsed > 0 else 0.0
+
+
+def choose_capture(candidates, open_fn, measure_fn, want_fps: float, probe: bool, key=None):
+    """Open the first backend that works; when probing, keep the fastest unless the first is good enough.
+
+    Returns (capture, backend name) or (None, "").
+    """
+    if probe and key in _chosen and _chosen[key] in candidates:
+        candidates = [_chosen[key]] + [c for c in candidates if c != _chosen[key]]
+        probe = False  # this camera was measured earlier in this run
+    best, best_name, best_fps = None, "", -1.0
+    for name in candidates:
+        cap = open_fn(name)
+        if cap is None:
+            continue
+        if not probe:
+            return cap, name
+        fps = measure_fn(cap)
+        log.info("Camera backend %s delivers %.1f fps (asked for %d)", name, fps, want_fps)
+        if fps > best_fps:
+            if best is not None:
+                best.release()
+            best, best_name, best_fps = cap, name, fps
+        else:
+            cap.release()
+        if best_fps >= GOOD_ENOUGH * want_fps:
+            break
+    if best is not None and key is not None:
+        _chosen[key] = best_name
+    return best, best_name
+
+
 class Camera:
     def __init__(self, index: int, width: int, height: int, fps: int) -> None:
         self.index, self.width, self.height, self.fps = index, width, height, fps
@@ -37,19 +83,17 @@ class Camera:
         self._frame_t = 0.0
         self._seq = 0
         self.error: str | None = None
+        self.backend = ""
 
-    def open(self) -> None:
+    def _open_with(self, backend: str):
+        """Open and configure the camera with one backend; None if it can't deliver a frame."""
         import cv2
 
-        # DirectShow opens much faster than the default Media Foundation backend on most webcams.
-        backend = cv2.CAP_DSHOW if sys.platform == "win32" else cv2.CAP_ANY
-        cap = cv2.VideoCapture(self.index, backend)
-        if not cap.isOpened() and backend != cv2.CAP_ANY:
-            cap.release()
-            cap = cv2.VideoCapture(self.index, cv2.CAP_ANY)
+        api = {"directshow": cv2.CAP_DSHOW, "media_foundation": cv2.CAP_MSMF}.get(backend, cv2.CAP_ANY)
+        cap = cv2.VideoCapture(self.index, api)
         if not cap.isOpened():
             cap.release()
-            raise CameraError(CAMERA_HELP)
+            return None
         cap.set(cv2.CAP_PROP_FRAME_WIDTH, self.width)
         cap.set(cv2.CAP_PROP_FRAME_HEIGHT, self.height)
         cap.set(cv2.CAP_PROP_FPS, self.fps)
@@ -57,9 +101,27 @@ class Camera:
         ok, frame = cap.read()
         if not ok or frame is None:
             cap.release()
+            return None
+        return cap
+
+    def open(self, backend: str = "auto") -> None:
+        if sys.platform == "win32":
+            candidates = ["directshow", "media_foundation"] if backend == "auto" else [backend]
+        else:
+            candidates = ["any"]
+        cap, name = choose_capture(candidates, self._open_with, measure_fps, self.fps,
+                                   probe=backend == "auto" and sys.platform == "win32",
+                                   key=(self.index, self.width, self.height, self.fps))
+        if cap is None and sys.platform == "win32" and backend != "auto":
+            cap, name = choose_capture(["any"], self._open_with, measure_fps, self.fps, probe=False)
+        if cap is None:
             raise CameraError(CAMERA_HELP)
+        import cv2
+
         self._cap = cap
-        log.info("Camera %d opened at %dx%d", self.index, frame.shape[1], frame.shape[0])
+        self.backend = name
+        log.info("Camera %d opened at %dx%d with %s", self.index, int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)),
+                 int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)), name)
         self._stop.clear()
         self._thread = threading.Thread(target=self._run, name="curzor-camera", daemon=True)
         self._thread.start()

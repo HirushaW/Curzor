@@ -124,7 +124,7 @@ class Pipeline:
             s = self.settings
             camera = Camera(s.camera.index, s.camera.width, s.camera.height, s.camera.fps)
             try:
-                camera.open()
+                camera.open(s.camera.backend)
             except CameraError as exc:
                 if not stop.is_set():
                     self.on_error(str(exc))

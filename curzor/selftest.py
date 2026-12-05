@@ -102,7 +102,13 @@ def run_self_test(out_path: Path | None, require_camera: bool = False) -> int:
             got = cam.latest(0, timeout=3.0)
             if got is None:
                 raise RuntimeError("no frame within 3 s")
-            return {"frame_shape": list(got[2].shape)}
+            seq, start, n = got[0], time.monotonic(), 0
+            while time.monotonic() - start < 2.0:  # the frame rate the camera really delivers
+                nxt = cam.latest(seq, timeout=1.0)
+                if nxt is not None:
+                    seq, n = nxt[0], n + 1
+            return {"frame_shape": list(got[2].shape), "backend": cam.backend,
+                    "fps": round(n / (time.monotonic() - start), 1)}
         finally:
             cam.close()
 

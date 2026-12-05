@@ -55,6 +55,9 @@ class CameraSettings:
                          help="640 x 480 is enough for tracking and keeps CPU use low.")
     height: int = setting(480, label="Capture height", choices=("480", "540", "720"), unit="px")
     fps: int = setting(30, label="Camera frame rate", min=15, max=60, step=1, unit="fps")
+    backend: str = setting("auto", label="Camera driver", choices=("auto", "directshow", "media_foundation"),
+                           help="Auto measures the real frame rate and uses the faster driver. Some webcams "
+                                "send only half their frames through DirectShow.")
     mirror: bool = setting(True, label="Mirror (selfie view)",
                            help="On: moving your hand to your right moves the cursor right.")
 
