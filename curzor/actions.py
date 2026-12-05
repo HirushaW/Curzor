@@ -51,7 +51,26 @@ class Scroll:
     horizontal: int = 0
 
 
-Action = Union[MoveTo, ButtonDown, ButtonUp, Click, Scroll]
+@dataclass(frozen=True)
+class KeyChord:
+    """Press keys in order, then release them in reverse order, in one SendInput call.
+
+    Key names are those in ``curzor.commands.KEY_NAMES`` (e.g. "ctrl", "shift", "t", "volume_up").
+    Because down and up go out together, no key can stay held.
+    """
+
+    keys: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class SystemCommand:
+    """Something that is not input: "lock", "launch" (arg = app/file/URL), "brightness" (arg = signed %)."""
+
+    name: str
+    arg: str = ""
+
+
+Action = Union[MoveTo, ButtonDown, ButtonUp, Click, Scroll, KeyChord, SystemCommand]
 
 
 class InputSink(Protocol):

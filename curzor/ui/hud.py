@@ -6,6 +6,7 @@ from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QGuiApplication, QPainter
 from PySide6.QtWidgets import QWidget
 
+from curzor.bindings import DEFAULT as DEFAULT_PROFILE
 from curzor.pipeline import FrameReport
 
 MARGIN = 16
@@ -60,7 +61,11 @@ class Hud(QWidget):
         self.mode = r.status.mode_title
         self.paused = r.status.mode == "paused"
         self.gesture = r.status.gesture if r.status.hand_present or self.paused else "No hand"
+        if r.status.command_prompt:
+            self.gesture = r.status.command_prompt  # "Repeat to close window": the user must see this
         self.detail = f"{r.fps:4.0f} fps   {r.latency_ms:3.0f} ms"
+        if r.status.profile and r.status.profile != DEFAULT_PROFILE:
+            self.detail += f"   {r.status.profile}"
         if r.status.two_hands:
             self.detail += "   " + hands_text(r.status.hand_present, r.status.helper_present)
         if r.status.last_motion:

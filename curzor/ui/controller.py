@@ -12,11 +12,13 @@ from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
 from curzor import __version__
 from curzor.actions import InputSink, RecordingSink
+from curzor.bindings import BindingSet, Dispatcher, load_bindings, save_bindings
 from curzor.calibration import apply_region, apply_swap
 from curzor.config import Settings, save_settings
 from curzor.cursor.mapper import Rect
 from curzor.engine import Engine
 from curzor.pipeline import FrameReport, Pipeline
+from curzor.ui.bindings_dialog import BindingsDialog
 from curzor.ui.calibration_dialog import CalibrationDialog
 from curzor.ui.handedness_dialog import HandednessDialog
 from curzor.ui.hud import Hud
@@ -63,19 +65,24 @@ class Controller(QObject):
         self.bridge = Bridge()
         self.hotkey_thread = None
 
+        self.bindings_path = settings_path.with_name("bindings.json")
+        bindings = load_bindings(self.bindings_path)
         sink: InputSink
         if IS_WINDOWS:
             from curzor.platform_win import win32
+            from curzor.system_runner import windows_runner
 
             screen, cursor_pos, dbl = win32.virtual_screen, win32.cursor_position, win32.double_click_time_ms
-            sink = LoggingSink() if dry_run else win32.SendInputSink(screen)
+            sink = LoggingSink() if dry_run else win32.SendInputSink(screen, system=windows_runner())
+            dispatcher = Dispatcher(bindings, foreground_app=win32.foreground_exe)
         else:
             screen, cursor_pos, dbl = qt_virtual_screen, None, 500
             sink = LoggingSink()
+            dispatcher = Dispatcher(bindings)
             log.warning("Not on Windows: mouse output is disabled (dry run).")
 
         self.engine = Engine(settings, sink, screen=screen, cursor_pos=cursor_pos, system_double_click_ms=dbl,
-                             on_mode_change=self.bridge.mode_changed.emit)
+                             on_mode_change=self.bridge.mode_changed.emit, dispatcher=dispatcher)
         self.pipeline = Pipeline(settings, self.engine, model_path, on_report=self.bridge.report.emit,
                                  on_error=self.bridge.error.emit)
         self.bridge.report.connect(self._on_report)
@@ -88,6 +95,7 @@ class Controller(QObject):
         self.settings_dialog: SettingsDialog | None = None
         self.calibration: CalibrationDialog | None = None
         self.handedness: HandednessDialog | None = None
+        self.bindings_dialog: BindingsDialog | None = None
         self._paused_before_calibration: bool | None = None
         self._save_timer = QTimer(self)
         self._save_timer.setSingleShot(True)
@@ -117,6 +125,7 @@ class Controller(QObject):
         menu.addAction("Settings...", self.show_settings)
         menu.addAction("Calibrate active region...", self.show_calibration)
         menu.addAction("Calibrate left/right hands...", self.show_handedness)
+        menu.addAction("Gesture bindings...", self.show_bindings)
         menu.addSeparator()
         menu.addAction("About Curzor", self.show_about)
         menu.addAction("Quit", self.app.quit)
@@ -209,6 +218,7 @@ class Controller(QObject):
             self.settings_dialog.settings_changed.connect(self.apply_settings)
             self.settings_dialog.calibrate_requested.connect(self.show_calibration)
             self.settings_dialog.handedness_requested.connect(self.show_handedness)
+            self.settings_dialog.bindings_requested.connect(self.show_bindings)
         else:
             self.settings_dialog.set_settings(self.settings)
         self.settings_dialog.show()
@@ -239,6 +249,25 @@ class Controller(QObject):
         self.handedness.show()
         self.handedness.raise_()
         self.handedness.activateWindow()
+
+    def show_bindings(self) -> None:
+        if self.bindings_dialog is None:
+            dlg = BindingsDialog(self.engine.dispatcher.bindings)
+            dlg.saved.connect(self.apply_bindings)
+            self.bindings_dialog = dlg
+        elif not self.bindings_dialog.isVisible():  # reopened: show what is in use, not stale edits
+            self.bindings_dialog.set_bindings(self.engine.dispatcher.bindings)
+        self.bindings_dialog.show()
+        self.bindings_dialog.raise_()
+        self.bindings_dialog.activateWindow()
+
+    def apply_bindings(self, bindings: BindingSet) -> None:
+        self.engine.set_bindings(bindings)
+        try:
+            save_bindings(bindings, self.bindings_path)
+        except OSError as exc:
+            log.exception("Could not save bindings")
+            QMessageBox.warning(None, "Curzor", f"The bindings are in use but could not be saved:\n{exc}")
 
     def _calibration_sampling(self, active: bool) -> None:
         if active:

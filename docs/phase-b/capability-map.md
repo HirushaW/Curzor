@@ -11,8 +11,8 @@ one below gets its own small spec, plan and PR, built in the order shown.
 |---|---|---|
 | two-hands | Two tracked hands with roles (dominant / helper), "raise your right hand" role calibration, eco option to track one hand | — (v1.0 engine) |
 | finger-pinches | Recognise 8 pinches (thumb to each fingertip, both hands) with hysteresis and confirm frames, as named gesture events | two-hands |
-| bindings | Gesture → action table, profiles, per-app auto switch (foreground exe), editable in Settings, saved in settings.json | finger-pinches |
-| actions-system | Command actions: volume step + knob (pycaw), brightness (WMI / DDC/CI, greyed out when unsupported), media keys, window management, launch app/file/URL, with cooldowns and confirmation for risky ones (close window, lock) | bindings |
+| bindings | Gesture → action table, profiles, per-app auto switch (foreground exe), editable in Settings, saved in bindings.json next to settings.json (built) | finger-pinches |
+| actions-system | Command actions: volume step + knob (Windows volume keys; pycaw dropped), brightness (WMI; DDC/CI deferred, logged when unsupported), media keys, window management, launch app/file/URL, with cooldowns and confirmation for risky ones (close window, lock) (built) | bindings |
 | motion-gestures | Swipes and knob (rotate) controls as gesture events | two-hands |
 | mode-menu | Mode manager UI: radial menu opened by the helper hand (default: hold open 0.6 s), mode always shown in HUD | bindings, motion-gestures |
 | presenter | Presenter mode: next / previous slide, laser pointer, blank screen | mode-menu, actions-system |

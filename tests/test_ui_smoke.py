@@ -223,3 +223,143 @@ def test_controller_handedness_calibration_applies_swap_and_pauses_while_samplin
     c.apply_settings(c.settings.with_value("tracking", "two_hands", True))
     assert c.engine.roles is not None
     c.shutdown()
+
+
+# ------------------------------------------------------------------ bindings (Phase B, modules 4-5)
+def test_controller_loads_bindings_next_to_settings_and_saves_edits(app, tmp_path):
+    from curzor import paths
+    from curzor.bindings import Binding, BindingSet, load_bindings, save_bindings
+    from curzor.ui.controller import Controller
+
+    custom = BindingSet({"Default": (Binding("helper.pinch.ring.tap", "keys", "ctrl+z"),)})
+    save_bindings(custom, tmp_path / "bindings.json")
+    c = Controller(app, Settings(), tmp_path / "settings.json", paths.model_path(), dry_run=True)
+    assert c.engine.dispatcher is not None
+    assert c.engine.dispatcher.bindings == custom
+    c.show_settings()
+    c.settings_dialog.bindings_requested.emit()  # the button on the Gestures tab
+    dlg = c.bindings_dialog
+    assert dlg is not None and dlg.isVisible()
+    new = BindingSet({"Default": (Binding("helper.swipe_up", "window.maximize"),)})
+    dlg.saved.emit(new)
+    assert c.engine.dispatcher.bindings == new
+    assert load_bindings(tmp_path / "bindings.json") == new
+    c.shutdown()
+
+
+def test_settings_dialog_has_bindings_button(app):
+    from PySide6.QtWidgets import QPushButton
+
+    from curzor.ui.settings_dialog import SettingsDialog
+
+    dlg = SettingsDialog(Settings())
+    got = []
+    dlg.bindings_requested.connect(lambda: got.append(1))
+    buttons = [b for b in dlg.findChildren(QPushButton) if b.text().startswith("Gesture bindings")]
+    assert len(buttons) == 1
+    buttons[0].click()
+    assert got == [1]
+
+
+def test_bindings_dialog_edits_adds_removes_and_saves(app):
+    from curzor.bindings import DEFAULT, Binding, default_bindings
+    from curzor.ui.bindings_dialog import BindingsDialog
+
+    dlg = BindingsDialog(default_bindings())
+    out = []
+    dlg.saved.connect(out.append)
+    assert dlg.profile_box.findText(DEFAULT) >= 0 and dlg.profile_box.findText("Presenter") >= 0
+    assert dlg.table.rowCount() == len(default_bindings().profiles[DEFAULT])
+    # edit row 0: ring tap -> keys ctrl+shift+t
+    dlg.set_row(0, "helper.pinch.index.tap", "keys", "ctrl+shift+t")
+    # remove the last row, add a new one
+    n = dlg.table.rowCount()
+    dlg.table.selectRow(n - 1)
+    dlg.remove_row()
+    assert dlg.table.rowCount() == n - 1
+    dlg.add_row()
+    dlg.set_row(dlg.table.rowCount() - 1, "dominant.pinch.ring.hold", "window.close", "")
+    assert dlg.problems() == []
+    dlg.save()
+    b = out[-1]
+    rows = b.profiles[DEFAULT]
+    assert rows[0] == Binding("helper.pinch.index.tap", "keys", "ctrl+shift+t")
+    assert Binding("dominant.pinch.ring.hold", "window.close") in rows
+    assert all(r.trigger != "helper.swipe_down" for r in rows)  # the removed row
+    assert b.profiles["Presenter"] == default_bindings().profiles["Presenter"]  # untouched
+    assert b.apps == {"powerpnt.exe": "Presenter"}
+
+
+def test_bindings_dialog_reports_problems_and_refuses_to_save(app):
+    from curzor.bindings import default_bindings
+    from curzor.ui.bindings_dialog import BindingsDialog
+
+    dlg = BindingsDialog(default_bindings())
+    out = []
+    dlg.saved.connect(out.append)
+    dlg.set_row(0, "helper.pinch.index.tap", "keys", "ctrl+notakey")
+    dlg.set_row(1, "helper.pinch.index.tap", "media.next", "")  # same gesture twice
+    dlg.add_row()
+    dlg.set_row(dlg.table.rowCount() - 1, "dominant.pinch.ring.tap", "launch", "-rf")
+    probs = dlg.problems()
+    assert len(probs) == 3
+    assert not dlg.save_btn.isEnabled()
+    dlg.save()
+    assert out == []
+
+
+def test_bindings_dialog_profiles_and_apps(app):
+    from curzor.bindings import DEFAULT, default_bindings
+    from curzor.ui.bindings_dialog import BindingsDialog
+
+    dlg = BindingsDialog(default_bindings())
+    out = []
+    dlg.saved.connect(out.append)
+    dlg.add_profile("Photo editing")
+    assert dlg.profile_box.currentText() == "Photo editing" and dlg.table.rowCount() == 0
+    dlg.add_row()
+    dlg.set_row(0, "helper.knob.cw", "keys", "ctrl+plus")
+    dlg.add_app(" Photoshop.EXE ", "Photo editing")
+    dlg.select_profile(DEFAULT)
+    assert not dlg.remove_profile_btn.isEnabled()  # Default can't be removed
+    dlg.remove_profile()
+    assert dlg.profile_box.findText(DEFAULT) >= 0 and DEFAULT in dlg.current_bindings().profiles
+    dlg.select_profile("Presenter")
+    dlg.remove_profile()
+    dlg.save()
+    b = out[-1]
+    assert "Presenter" not in b.profiles
+    assert b.apps == {"photoshop.exe": "Photo editing"}  # powerpnt row went with its profile
+    assert b.profiles["Photo editing"][0].command == "keys"
+    assert dlg.add_profile("Default") is False and dlg.add_profile("  ") is False
+
+
+def test_hud_shows_confirm_prompt_and_profile(app):
+    from curzor.ui.hud import Hud
+
+    st = EngineStatus("cursor", "Cursor", "Move", True, "other", 0.0, "Right",
+                      command_prompt="Repeat to close window", profile="Presenter")
+    hud = Hud()
+    hud.show_report(FrameReport(status=st, fps=30.0, latency_ms=40.0))
+    assert hud.gesture == "Repeat to close window"
+    assert "Presenter" in hud.detail
+    st2 = EngineStatus("cursor", "Cursor", "Move", True, "other", 0.0, "Right", profile="Default")
+    hud.show_report(FrameReport(status=st2, fps=30.0, latency_ms=40.0))
+    assert hud.gesture == "Move" and "Default" not in hud.detail
+
+
+def test_bindings_dialog_argument_field_follows_the_command(app):
+    from curzor.bindings import default_bindings
+    from curzor.ui.bindings_dialog import BindingsDialog
+
+    dlg = BindingsDialog(default_bindings())
+    cbox, edit = dlg.table.cellWidget(0, 1), dlg.table.cellWidget(0, 2)
+    assert not edit.isEnabled()  # play/pause takes no argument
+    cbox.setCurrentIndex(cbox.findData("keys"))  # as if picked by hand
+    assert edit.isEnabled() and "needs an argument" in dlg.problems()[0] and not dlg.save_btn.isEnabled()
+    edit.setText("ctrl+plus")
+    assert dlg.problems() == [] and dlg.save_btn.isEnabled()
+    cbox.setCurrentIndex(cbox.findData("volume.mute"))
+    assert not edit.isEnabled() and edit.text() == ""
+    dlg.save()
+    assert dlg.problem_label.text() == "Saved."

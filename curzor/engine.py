@@ -13,6 +13,7 @@ from dataclasses import dataclass, replace
 from typing import Callable, Sequence
 
 from curzor.actions import Action, GuardedSink, InputSink
+from curzor.bindings import BindingSet, Dispatcher
 from curzor.config import Settings
 from curzor.cursor.mapper import Rect
 from curzor.cursor_mode import CursorMode
@@ -41,7 +42,9 @@ class EngineStatus:
     helper_pose: str = Pose.NONE.value
     dominant_pinch: str = ""  # finger-pinches: the finger each hand is pinching, "" if none
     helper_pinch: str = ""
-    last_motion: str = ""     # motion-gestures: last swipe/knob for 1 s, e.g. "swipe left"
+    last_motion: str = ""        # motion-gestures: last swipe/knob for 1 s, e.g. "swipe left"
+    command_prompt: str = ""     # bindings: e.g. "Repeat to close window"
+    profile: str = ""            # bindings: active profile name
     dominant_index: int = -1     # position of each role's hand in this frame's observations
     helper_index: int = -1
 
@@ -78,8 +81,10 @@ class Engine:
         cursor_pos: Callable[[], tuple[int, int] | None] | None = None,
         system_double_click_ms: Callable[[], int] | int = 500,
         on_mode_change: Callable[[str], None] | None = None,
+        dispatcher: Dispatcher | None = None,
     ) -> None:
         self._lock = threading.RLock()
+        self.dispatcher = dispatcher
         self.sink = GuardedSink(sink)
         self._screen = screen
         self._cursor_pos = cursor_pos
@@ -153,6 +158,12 @@ class Engine:
             out += fp.cancel()
         return out
 
+    def set_bindings(self, bindings: BindingSet) -> None:
+        with self._lock:
+            if self.dispatcher is not None:
+                self.dispatcher.bindings = bindings
+                self.dispatcher.reset()
+
     def set_paused(self, paused: bool, t: float | None = None) -> None:
         with self._lock:
             if paused != self.modes.paused:
@@ -187,6 +198,8 @@ class Engine:
         self.sink.release_all()
         self.stabilizer.reset()
         self.helper_stabilizer.reset()
+        if self.dispatcher is not None:
+            self.dispatcher.reset()
         self._queued_events += self._cancel_pinches()  # a pinch held across a pause never completes as a tap
         if self.motion is not None:
             self.motion.reset()
@@ -264,6 +277,8 @@ class Engine:
         ctx = FrameContext(t=t, hand=hand, pose=pose, lost=lost, screen=self._screen(), other_hands=others,
                            helper=helper, helper_pose=helper_pose, events=self.last_events)
         self._send(self.modes.current.update(ctx))
+        if self.dispatcher is not None and not self.modes.paused and self.modes.current_name == "cursor":
+            self._send(self.dispatcher.handle(self.last_events, t))
         if lost:
             self.sink.release_all()
 
@@ -284,6 +299,8 @@ class Engine:
             helper_pose=helper_pose.value,
             dominant_pinch=self.pinches["dominant"].held or "" if self.pinches else "",
             helper_pinch=self.pinches["helper"].held or "" if self.pinches else "",
+            command_prompt=self.dispatcher.prompt if self.dispatcher is not None else "",
+            profile=self.dispatcher.profile_name if self.dispatcher is not None else "",
             last_motion=self._last_motion[0] if self._last_motion and t - self._last_motion[1] <= 1.0 else "",
             dominant_index=_index_of(feats, hand),
             helper_index=_index_of(feats, helper),

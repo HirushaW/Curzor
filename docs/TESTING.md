@@ -2,7 +2,7 @@
 
 ## Automated (runs in CI on every push)
 
-`python -m pytest` — 197 tests on any OS, plus 4 that run only on Windows:
+`python -m pytest` — 357 tests on any OS, plus 4 that run only on Windows:
 
 | Area | What is checked |
 |---|---|
@@ -18,6 +18,8 @@
 | Pipeline | Threaded loop with a fake camera + real tracker; settings restart; camera error path |
 | UI | Every window built offscreen; every setting has an editor; edits apply and repair |
 | Two-hand mode (Phase B) | Role decisions (labels, flicker, same label twice, drop-outs, correction), helper hand never acts, drags survive the helper and are released when the dominant hand leaves, left/right calibration, 25 random two-hand sequences. Hands-on steps: [phase-b/two-hands.md](phase-b/two-hands.md) |
+| Finger pinches, swipes, knob (Phase B) | Each finger on each hand, clear-winner rule, tap vs hold, cursor-hand ring/little pinches never click, swipe directions, slow/diagonal/return movements ignored, knob steps and wobble, cancels on pause, settings change and shutdown |
+| Bindings and commands (Phase B) | Trigger names, reserved click pinches refused, every command's key chord (checked against the real `INPUT` structs), unsafe launch targets and bad shortcuts refused, per-app profiles with fallback, risky commands need a repeat within 2 s then a 1.5 s cooldown, hostile/corrupt `bindings.json`, nothing runs while paused or in other modes, the bindings editor (edit, add, remove, profiles, apps, problems block Save) |
 
 The Windows CI job also: runs the Windows-only tests (real `SendInput` → `GetCursorPos` round trip, hotkey thread, single-instance mutex, screen metrics), builds the PyInstaller app, runs `Curzor.exe --self-test`, compiles `CurzorSetup.exe` with Inno Setup 7, **installs it silently, self-tests the installed copy, and uninstalls it**. The installer is uploaded as a build artifact.
 
@@ -60,5 +62,18 @@ These need the hands-on checklist below (plan milestone M5):
    The HUD shows "Helper: swipe left" and so on for 1 s. Count misses and wrong directions.
 2. Move your left hand around normally for 2 minutes without swiping on purpose. Count the false swipes (target: none).
 3. Make a fist with your left hand and turn it like a volume knob. The HUD shows "knob" steps. Small wobbles give nothing.
+
+### Bindings and commands (Phase B, Settings → Gestures → *Gesture bindings…*)
+
+With two-hand mode, finger pinches and swipes on (the Default profile is already filled in):
+
+1. Play a song or video. Helper index pinch = play/pause, middle = next, ring = previous, little = mute.
+2. Turn the helper fist like a knob: the Windows volume flyout moves one step per 15°.
+3. Helper swipe left/right in a browser = back/forward. Swipe up = Task view, swipe down = show desktop.
+4. Bind a helper hold to *Close window*. Make it once: the HUD says "Repeat to close window" and
+   nothing closes. Make it again within 2 s: the window closes. Wait 3 s between two: nothing closes.
+5. Bind *Brightness up/down* and check the laptop screen changes (the log says so if WMI has no brightness control).
+6. Open PowerPoint and start a slide show: the HUD shows "Presenter", and helper swipes change slides.
+7. Bind *Open app, file or URL* to `notepad.exe`: Notepad opens once per gesture.
 
 Report anything off together with `%APPDATA%\Curzor\curzor.log`.

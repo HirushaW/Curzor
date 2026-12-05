@@ -9,7 +9,10 @@ camera thread ──newest frame──▶ pipeline thread ───────�
                                             → ModeManager (modes.py) → active Mode
                                               CursorMode (cursor_mode.py): pinch, scroll,
                                               clutch, drag, 1€ filter + mapper (cursor/)
+                                            → gesture events (gestures/finger_pinch.py, gestures/motion.py)
+                                              → bindings.Dispatcher (profile by foreground app) → commands.py
                                             → Actions (actions.py) → GuardedSink → win32.SendInputSink
+                                              (SystemCommand → system_runner.py: lock, launch, brightness)
 Qt UI thread: tray, HUD, preview, settings, calibration (ui/)  ◀── FrameReport signals
 hotkey thread: Ctrl+Alt+H (platform_win/win32.py)
 ```
@@ -27,9 +30,9 @@ hotkey thread: Ctrl+Alt+H (platform_win/win32.py)
 | Phase (PROJECT_PLAN.md §9) | Extension point |
 |---|---|
 | B: two hands (built, [phase-b/two-hands.md](phase-b/two-hands.md)) | `roles.RoleTracker` names the dominant and the helper hand when two-hand mode is on; modes get the helper as `FrameContext.helper` |
-| B: per-finger pinches | `HandFeatures.pinch_ratio()` works for any finger and either hand; `PinchDetector` is reusable per finger |
+| B: finger pinches, swipes, knob (built) | `FingerPinches` and `MotionGestures` add `FingerEvent` / `MotionEvent` values to `FrameContext.events`; they send no input |
+| B: bindings and commands (built, [phase-b/bindings-and-commands.md](phase-b/bindings-and-commands.md)) | `bindings.Dispatcher` turns events into `KeyChord` / `SystemCommand` actions in Cursor mode only; profiles live in `bindings.json` next to `settings.json` |
 | B: modes, radial menu, Command/Presenter | New `Mode` subclasses registered in `ModeManager`; `exit()` must release what it holds |
-| B: system controls | New `Action` types (keys, media, volume) + their translation in `win32.build_inputs` / new executors |
 | C: taught poses, air-drawn shapes | New recognisers next to `gestures/pose.py`, fed the same `HandFeatures` |
 | D: keyboard / writing | `KEYBDINPUT` is already defined in `win32.py`; a Keyboard mode emits key actions |
 | profiles | `Settings` is immutable and versioned (`schema_version`), so a profile is just another settings file |

@@ -156,6 +156,7 @@ class SettingsDialog(QDialog):
     settings_changed = Signal(object)
     calibrate_requested = Signal()
     handedness_requested = Signal()
+    bindings_requested = Signal()
 
     def __init__(self, settings: Settings) -> None:
         super().__init__()
@@ -231,6 +232,11 @@ class SettingsDialog(QDialog):
             btn = QPushButton("Calibrate left/right hands...")
             btn.setToolTip("Raise your right hand: Curzor checks whether it mixes up left and right.")
             btn.clicked.connect(self.handedness_requested.emit)
+            form.addRow("", btn)
+        if group == "gestures":
+            btn = QPushButton("Gesture bindings...")
+            btn.setToolTip("Choose what each finger pinch, swipe and knob turn does, per app.")
+            btn.clicked.connect(self.bindings_requested.emit)
             form.addRow("", btn)
         scroll = QScrollArea()
         scroll.setWidget(inner)
