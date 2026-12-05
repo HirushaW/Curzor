@@ -36,7 +36,8 @@ from curzor.ui.teach_dialog import TeachDialog
 log = logging.getLogger(__name__)
 IS_WINDOWS = sys.platform == "win32"
 HOTKEY_TEXT = "Ctrl+Alt+H"
-MODE_TITLES = {"cursor": "Cursor", "presenter": "Presenter", "draw": "Draw", "keyboard": "Keyboard", "paused": "Paused"}
+MODE_TITLES = {"cursor": "Cursor", "presenter": "Presenter", "draw": "Draw", "keyboard": "Keyboard",
+               "write": "Write (experimental)", "paused": "Paused"}
 
 
 class Bridge(QObject):

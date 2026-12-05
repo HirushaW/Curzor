@@ -23,6 +23,8 @@ from curzor.keyboard_mode import KeyboardMode, KeyboardView
 from curzor.presenter_mode import PresenterMode
 from curzor.suggestions import Suggester
 from curzor.words import COMMON_WORDS
+from curzor.gestures.letters import LetterRecognizer
+from curzor.write_mode import WriteMode
 from curzor.gestures.finger_pinch import FingerEvent, FingerPinches
 from curzor.gestures.motion import MotionEvent, MotionGestures
 from curzor.gestures.mode_menu import ModeMenu
@@ -105,6 +107,7 @@ class Engine:
         self._shapes = shapes if shapes is not None else Recognizer(builtin_templates())
         self._suggester = Suggester(COMMON_WORDS)  # outlives rebuilds; session words live in memory only
         self._keyboard_return = "cursor"           # the mode Keyboard mode returns to
+        self._letters = LetterRecognizer()           # Write mode's built-in letters
         self._lock = threading.RLock()
         self.dispatcher = dispatcher
         self._poses = poses if poses is not None else PoseLibrary({})
@@ -150,7 +153,8 @@ class Engine:
         self.modes = ModeManager({"cursor": CursorMode(settings, dbl, self._cursor_pos),
                                   "presenter": PresenterMode(settings, dbl, self._cursor_pos),
                                   "draw": DrawMode(settings, self._shapes),
-                                  "keyboard": KeyboardMode(settings, self._suggester)}, initial=initial)
+                                  "keyboard": KeyboardMode(settings, self._suggester),
+                                  "write": WriteMode(settings, self._letters)}, initial=initial)
 
     # ------------------------------------------------------------------ control
     def update_settings(self, settings: Settings) -> None:
@@ -389,7 +393,7 @@ class Engine:
             self.last_events = self.last_events + tuple(drawn)
         menu_open = self.menu is not None and self.menu.open
         if self.dispatcher is not None and not menu_open:
-            if self.modes.current_name in ("cursor", "draw", "keyboard"):
+            if self.modes.current_name in ("cursor", "draw", "keyboard", "write"):
                 self._dispatch(self.dispatcher.handle(self.last_events, t), t)
             elif self.modes.current_name == "presenter":
                 self._dispatch(self.dispatcher.handle(self.last_events, t, profile=PRESENTER_PROFILE), t)
@@ -419,8 +423,8 @@ class Engine:
             helper_pinch=self.pinches["helper"].held or "" if self.pinches else "",
             command_prompt=self.dispatcher.prompt if self.dispatcher is not None else "",
             profile=self.dispatcher.profile_name if self.dispatcher is not None else "",
-            last_shape=mode.shown_result(t) if isinstance(mode, DrawMode) else "",
-            stroke=tuple(mode.stroke[::2]) if isinstance(mode, DrawMode) else (),
+            last_shape=mode.shown_result(t) if isinstance(mode, (DrawMode, WriteMode)) else "",
+            stroke=tuple(mode.stroke[::2]) if isinstance(mode, (DrawMode, WriteMode)) else (),
             captured_id=self.modes.modes["draw"].captured[0],
             captured_stroke=self.modes.modes["draw"].captured[1],
             menu_open=menu_open and self.menu is not None and self.menu.open,

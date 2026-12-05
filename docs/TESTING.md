@@ -2,7 +2,7 @@
 
 ## Automated (runs in CI on every push)
 
-`python -m pytest` — 484 tests on any OS, plus 4 that run only on Windows:
+`python -m pytest` — 497 tests on any OS, plus 4 that run only on Windows:
 
 | Area | What is checked |
 |---|---|
@@ -113,3 +113,4 @@ With two-hand mode, finger pinches and swipes on (the Default profile is already
 4. Scribble: the HUD says "Not recognised" and nothing happens.
 
 Report anything off together with `%APPDATA%\Curzor\curzor.log`.
+| Write mode spike (Phase D) | Strokes resampled separately; synthetic writing ≥ 95 % overall and ≥ 80 % per letter; a simulated hand writes "hi" and "cat"; multi-stroke letters wait for the pause; space/Backspace strokes; tiny, overlong and interrupted letters type nothing; no stroke tail when the pinch opens (also Draw mode) |

@@ -78,11 +78,13 @@ class DrawMode(Mode):
                 self.pen.reset()
                 self._reset_stroke()
             return []
-        ev = self.pen.update(f.pinch_ratio("index"), ctx.t)
+        ratio = f.pinch_ratio("index")
+        ev = self.pen.update(ratio, ctx.t)
         if ev == PinchEvent.PRESS:
             self._reset_stroke()
             self._started = ctx.t
-        if self.pen.pressed and not self._dropped:
+        closed = ratio is not None and ratio < self.pen.close  # opening fingers move the midpoint: no tail
+        if self.pen.pressed and not self._dropped and closed:
             if ctx.t - self._started > MAX_STROKE_S or len(self.stroke) >= MAX_STROKE_POINTS:
                 self.stroke, self._dropped = [], True
             else:

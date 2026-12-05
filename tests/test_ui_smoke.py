@@ -386,7 +386,7 @@ def test_controller_mode_submenu_and_overlay(app, tmp_path):
     from curzor.ui.controller import Controller
 
     c = Controller(app, Settings(), tmp_path / "settings.json", paths.model_path(), dry_run=True)
-    assert [a.text() for a in c.mode_actions.values()] == ["Cursor", "Presenter", "Draw", "Keyboard"]
+    assert [a.text() for a in c.mode_actions.values()] == ["Cursor", "Presenter", "Draw", "Keyboard", "Write (experimental)"]
     c.mode_actions["presenter"].trigger()
     assert c.engine.modes.current_name == "presenter"
     c._on_mode_changed("presenter")
