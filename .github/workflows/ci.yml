@@ -88,3 +88,32 @@ jobs:
             Output/CurzorSetup-*.exe
             build/self-test.json
           retention-days: 14
+
+  # Every green build of main replaces the "latest-build" release, so the installer always has the
+  # same one-click link: https://github.com/HirushaW/Curzor/releases/download/latest-build/CurzorSetup.exe
+  publish-installer:
+    needs: [tests-linux, windows-build]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency:
+      group: publish-installer
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: CurzorSetup
+          path: dist
+      - name: Replace the latest-build release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          setup=$(ls dist/Output/CurzorSetup-*.exe 2>/dev/null || ls dist/CurzorSetup-*.exe)
+          cp "$setup" CurzorSetup.exe
+          gh release delete latest-build --repo "$REPO" --cleanup-tag --yes || true
+          gh release create latest-build CurzorSetup.exe --repo "$REPO" --target "$GITHUB_SHA" \
+            --title "Curzor latest build" --prerelease \
+            --notes "Built from ${GITHUB_SHA} on main. Unsigned: Windows SmartScreen may ask you to confirm (More info, Run anyway)."
