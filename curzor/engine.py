@@ -63,6 +63,9 @@ class EngineStatus:
     stroke: tuple[tuple[float, float], ...] = ()  # Draw mode: the stroke being drawn, for the pad
     captured_id: int = 0         # shape recording: number of strokes captured so far, and the last one
     captured_stroke: tuple[tuple[float, float], ...] = ()
+    clicks: int = 0              # Cursor mode's click and right-click counters (the tutorial checks them)
+    right_clicks: int = 0
+    dwell_progress: float = 0.0  # dwell click: 0..1 while the cursor rests, before it clicks
     keyboard: KeyboardView | None = None  # Keyboard mode: what the on-screen keyboard shows
     dominant_index: int = -1     # position of each role's hand in this frame's observations
     helper_index: int = -1
@@ -432,6 +435,9 @@ class Engine:
             menu_progress=self.menu.progress(t) if self.menu is not None and not self.modes.paused else 0.0,
             last_motion=self._last_motion[0] if self._last_motion and t - self._last_motion[1] <= 1.0 else "",
             keyboard=mode.view(t) if isinstance(mode, KeyboardMode) else None,
+            dwell_progress=mode.dwell_progress(t) if isinstance(mode, CursorMode) else 0.0,
+            clicks=self.modes.modes["cursor"].clicks,
+            right_clicks=self.modes.modes["cursor"].right_clicks,
             dominant_index=_index_of(feats, hand),
             helper_index=_index_of(feats, helper),
         )

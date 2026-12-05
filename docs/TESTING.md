@@ -2,7 +2,7 @@
 
 ## Automated (runs in CI on every push)
 
-`python -m pytest` — 497 tests on any OS, plus 4 that run only on Windows:
+`python -m pytest` — 517 tests on any OS, plus 4 that run only on Windows:
 
 | Area | What is checked |
 |---|---|
@@ -27,6 +27,9 @@
 | Teaching wizards (Phase C) | Pose recording (countdown, recording, enough samples of the chosen hand, warnings, Save), name rules, shape recording (3 captures, built-in names refused), controller saves files, updates the engine and the bindings editor, restores the mode, Delete |
 | Gesture files (Phase C) | Export/import round trip, Merge vs Replace, a file without Default never overwrites yours, wrong/huge/hostile files refused or cleaned, a refused file changes nothing |
 | Keyboard mode (Phase D) | `TypeText` → `KEYEVENTF_UNICODE` events with surrogate pairs, control characters and overlong text refused; every key inside the keyboard, no overlaps, every key centre hits its key, hysteresis at borders; Shift once / Caps / symbols; suggestions (prefix, frequency, session words first, case kept); a simulated hand aims at keys and pinches to type "hi " and complete "about"; long pinch = one key, Backspace repeat capped at 30; middle pinch = Backspace; hand loss and fist type nothing; no mouse action ever; Close and `mode.keyboard` return to the previous mode |
+| Write mode spike (Phase D) | Strokes resampled separately; synthetic writing ≥ 95 % overall and ≥ 80 % per letter; a simulated hand writes "hi" and "cat"; multi-stroke letters wait for the pause; space/Backspace strokes; tiny, overlong and interrupted letters type nothing; no stroke tail when the pinch opens (also Draw mode) |
+| Dwell click and eco idle (Phase E) | One dwell click per stop where the cursor rests; none on appearing, after clutch or hand loss; tremor within the radius; Presenter never dwell-clicks; idle throttle full rate for 3 s, then ~10 fps, full rate as soon as a hand returns; engine < 5 ms per frame with every feature on |
+| Getting started and cheat sheet (Phase E) | Steps follow the settings; each step ticks off only on its own gesture (click counters, not labels); counters restarting don't count; skip; dialog turns itself off; cheat sheet follows settings and bindings |
 
 The Windows CI job also: runs the Windows-only tests (real `SendInput` → `GetCursorPos` round trip, hotkey thread, single-instance mutex, screen metrics), builds the PyInstaller app, runs `Curzor.exe --self-test`, compiles `CurzorSetup.exe` with Inno Setup 7, **installs it silently, self-tests the installed copy, and uninstalls it**. The installer is uploaded as a build artifact.
 
@@ -112,5 +115,32 @@ With two-hand mode, finger pinches and swipes on (the Default profile is already
 3. Draw a check, zigzag, square and triangle, 10 times each, and count misses (target ≥ 90 %).
 4. Scribble: the HUD says "Not recognised" and nothing happens.
 
+### Keyboard mode (Phase D, tray → Mode → *Keyboard*). Target: ≥ 8 words/min, ≤ 5 % errors
+
+1. Click into Notepad, then open Keyboard mode. The keyboard appears at the bottom; Notepad keeps
+   the focus. Move your hand: the yellow dot moves over the keys, the mouse doesn't.
+2. Point at keys and pinch thumb + index: each pinch types one key. Thumb + middle is Backspace.
+   Hold the pinch on ⌫ to delete several.
+3. Type "the quick brown fox" with Shift for the T, using a suggestion at least once. Time a
+   20-word sentence after a few minutes' practice and count mistakes.
+4. Press Close: you are back in the mode you came from.
+
+### Write mode spike (Phase D, tray → Mode → *Write (experimental)*): the go/no-go
+
+1. In Notepad, pinch and write a lower-case letter about the size of your hand, then open the pinch
+   and wait half a second: the letter is typed and the HUD says "Wrote: a". A dot (i, j) is its own
+   short pinch. A straight stroke to the right is a space, to the left Backspace.
+2. Write each letter a–z five times and count how many come out right. Write mode ships only at
+   ≥ 90 %.
+
+### Dwell click, eco idle, getting started (Phase E)
+
+1. Turn on *Dwell click* (Settings → Gestures). Move onto a desktop icon and hold still: the HUD
+   counts up and it clicks once. Hold still longer: no second click. Is 0.8 s comfortable?
+2. Put your hand down for 5 s and watch the HUD fps drop to about 10; raise it again: the cursor
+   responds at once and the fps goes back up.
+3. Tray → *Getting started…*: each step ticks off as you do it. Tray → *Gesture cheat sheet…*
+   lists your gestures.
+4. Note the HUD fps and Task Manager CPU while moving the cursor (and with two-hand mode on).
+
 Report anything off together with `%APPDATA%\Curzor\curzor.log`.
-| Write mode spike (Phase D) | Strokes resampled separately; synthetic writing ≥ 95 % overall and ≥ 80 % per letter; a simulated hand writes "hi" and "cat"; multi-stroke letters wait for the pause; space/Backspace strokes; tiny, overlong and interrupted letters type nothing; no stroke tail when the pinch opens (also Draw mode) |

@@ -634,3 +634,47 @@ def test_keyboard_overlay_follows_the_view(app):
     ov.grab()
     ov.show_view(None)
     assert not ov.isVisible()
+
+
+def test_hud_shows_dwell_progress(app):
+    from dataclasses import replace
+
+    from curzor.ui.hud import Hud
+
+    hud = Hud("bottom_right")
+    r = report(False)
+    hud.show_report(replace(r, status=replace(r.status, pause_progress=0.0, dwell_progress=0.6)))
+    assert hud.gesture == "Dwell click 60%" and hud.progress == 0.6
+    hud.grab()
+
+
+def test_tutorial_dialog_ticks_steps_and_turns_itself_off(app, tmp_path):
+    from dataclasses import replace
+
+    from curzor import paths
+    from curzor.ui.controller import Controller
+
+    c = Controller(app, Settings(), tmp_path / "settings.json", paths.model_path(), dry_run=True)
+    c.set_mode("draw")
+    c.show_tutorial()
+    assert c.engine.modes.current_name == "cursor"  # the guide is about Cursor mode
+    dlg = c.tutorial_dialog
+    assert dlg.isVisible() and dlg.step_label.text().startswith("Step 1 of 7")
+    r = report(False)
+    for k in range(40):
+        dlg.add_report(r, now=k / 30)
+    assert dlg.step_label.text().startswith("Step 2 of 7")
+    dlg.skip()
+    assert dlg.tutorial.current.key == "click"
+    dlg.add_report(replace(r, status=replace(r.status, clicks=0)), now=2.0)
+    dlg.add_report(replace(r, status=replace(r.status, clicks=1)), now=2.1)
+    assert dlg.tutorial.current.key == "right_click"
+    for _ in range(6):
+        dlg.skip()
+    assert dlg.step_label.text() == "All done!" and not dlg.skip_btn.isEnabled()
+    dlg.close()
+    assert c.settings.ui.show_tutorial is False
+    c.show_cheat_sheet()
+    html = c.cheat_sheet.view.toPlainText()
+    assert "Cursor mode" in html and "Play / pause" in html and "Keyboard mode" in html
+    c.shutdown()
