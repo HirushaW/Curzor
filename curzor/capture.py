@@ -28,6 +28,7 @@ class CameraError(RuntimeError):
 
 PROBE_S = 1.0          # how long "auto" measures a backend's real frame rate
 GOOD_ENOUGH = 0.75     # a backend delivering this share of the asked-for fps is kept without trying others
+AUTO_ORDER = ("media_foundation", "directshow")  # Windows "auto": tried in this order
 _chosen: dict[tuple, str] = {}  # (index, width, height, fps) -> backend that won the probe, this run
 
 
@@ -106,7 +107,7 @@ class Camera:
 
     def open(self, backend: str = "auto") -> None:
         if sys.platform == "win32":
-            candidates = ["directshow", "media_foundation"] if backend == "auto" else [backend]
+            candidates = list(AUTO_ORDER) if backend == "auto" else [backend]
         else:
             candidates = ["any"]
         cap, name = choose_capture(candidates, self._open_with, measure_fps, self.fps,

@@ -1,5 +1,7 @@
 """Camera driver choice — docs/phase-e/camera-driver.md."""
 
+import os
+
 import curzor.capture as cap_mod
 from curzor.capture import choose_capture
 
@@ -61,3 +63,18 @@ def test_the_winner_is_remembered_for_restarts():
     cap, name, opened = run({"directshow": 15.0, "media_foundation": 30.0}, key=key)
     assert name == "media_foundation" and [c.name for c in opened] == ["media_foundation"]
     cap_mod._chosen.clear()
+
+
+def test_media_foundation_is_tried_first_and_opens_fast():
+    import subprocess
+    import sys
+
+    assert cap_mod.AUTO_ORDER == ("media_foundation", "directshow")
+    import curzor  # noqa: F401  (sets the variable before anything imports cv2)
+    code = "import os, curzor; print(os.environ['OPENCV_VIDEOIO_MSMF_ENABLE_HW_TRANSFORMS'])"
+    env = {k: v for k, v in os.environ.items() if k != "OPENCV_VIDEOIO_MSMF_ENABLE_HW_TRANSFORMS"}
+    out = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, check=True)
+    assert out.stdout.strip() == "0"
+    env["OPENCV_VIDEOIO_MSMF_ENABLE_HW_TRANSFORMS"] = "1"  # a value the user set is kept
+    out = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, check=True)
+    assert out.stdout.strip() == "1"
