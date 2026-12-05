@@ -8,6 +8,8 @@ Curzor is an offline Windows desktop app. It uses the laptop or USB webcam and o
 
 **v1.0 (Phase A, mouse replacement): built, unit-tested and CI-built; needs hands-on testing on a real Windows PC with a webcam.** See [docs/TESTING.md](docs/TESTING.md) for exactly what is and isn't verified.
 
+**Phase B (gesture platform, v1.5): started.** Module 1 of 7, two-hand mode with a dominant and a helper hand, is built and unit-tested and is off by default. See [docs/phase-b/capability-map.md](docs/phase-b/capability-map.md).
+
 ## Gestures (Cursor mode)
 
 | Do this | Get this |
@@ -45,6 +47,7 @@ powershell -ExecutionPolicy Bypass -File packaging\build.ps1
 | Document | What's in it |
 |---|---|
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the code is organised and where later phases plug in |
+| [docs/phase-b/](docs/phase-b/capability-map.md) | Phase B capability map and the spec of each module built from it |
 | [docs/TESTING.md](docs/TESTING.md) | What the tests cover, what CI verifies on Windows, and the hands-on test checklist |
 | [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md) | Plan v0.2: modes, gesture map, roadmap (phases A–E), risks |
 | [docs/RESEARCH.md](docs/RESEARCH.md) | Research report and pinned stack |

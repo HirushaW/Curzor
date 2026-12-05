@@ -75,3 +75,20 @@ def test_invariants_repaired():
 def test_with_value_rejects_bad_type():
     with pytest.raises((TypeError, ValueError)):
         Settings().with_value("cursor", "mapping", "warp")
+
+
+def test_two_hand_settings_default_off_and_old_files_still_load(tmp_path):
+    t = Settings().tracking
+    assert (t.two_hands, t.dominant_hand, t.eco_one_hand) == (False, "right", False)
+    # A v1.0 settings file has none of the new keys: it loads unchanged, with the new defaults.
+    old = Settings().to_dict()
+    for key in ("two_hands", "dominant_hand", "eco_one_hand"):
+        del old["tracking"][key]
+    old["tracking"]["control_hand"] = "left"
+    s = Settings.from_dict(old)
+    assert s.tracking.control_hand == "left" and s.tracking.two_hands is False
+    s = Settings.from_dict({"tracking": {"two_hands": True, "dominant_hand": "both", "eco_one_hand": 1}})
+    assert s.tracking.two_hands and s.tracking.dominant_hand == "right" and s.tracking.eco_one_hand
+    p = tmp_path / "settings.json"
+    save_settings(s, p)
+    assert load_settings(p) == s

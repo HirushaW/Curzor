@@ -42,7 +42,10 @@ class PreviewWindow(QWidget):
         s = r.status
         self.info.setText(
             f"Mode: {s.mode_title}   Gesture: {s.gesture}   Pose: {s.pose}   Hand: {s.handedness or '-'}   "
-            f"{r.fps:.0f} fps   {r.latency_ms:.0f} ms")
+            + (f"Helper: {'yes' if s.helper_present else '-'}   " if s.two_hands else "")
+            + "".join(f"{who} pinch: {finger}   " for who, finger in
+                      (("Cursor-hand", s.dominant_pinch), ("Helper", s.helper_pinch)) if finger)
+            + f"{r.fps:.0f} fps   {r.latency_ms:.0f} ms")
         if r.frame is None or not self.isVisible():
             return
         frame = r.frame
@@ -56,16 +59,27 @@ class PreviewWindow(QWidget):
         p.setPen(QPen(QColor(47, 128, 237), 2, Qt.PenStyle.DashLine))
         p.drawRect(QRectF((c.region_center_x - c.region_width / 2) * w, (c.region_center_y - c.region_height / 2) * h,
                           c.region_width * w, c.region_height * h))
-        for obs in r.hands:
+        for i, obs in enumerate(r.hands):
             f = HandFeatures.from_observation(obs, mirror)
             pts = [QPointF(x * w, y * h) for x, y in f.norm_points]
+            # Two-hand mode: name each hand's role, and draw only the dominant hand as the cursor hand.
+            role = ""
+            if s.two_hands:
+                role = "Dominant" if i == s.dominant_index else "Helper" if i == s.helper_index else "Ignored"
             p.setPen(QPen(QColor(255, 255, 255, 220), 2))
             for a, b in CONNECTIONS:
                 p.drawLine(pts[a], pts[b])
             p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor(47, 128, 237))
+            p.setBrush(QColor(16, 185, 129) if role == "Helper" else QColor(140, 145, 152) if role == "Ignored"
+                       else QColor(47, 128, 237))
             for pt in pts:
                 p.drawEllipse(pt, 3.5, 3.5)
+            if role:
+                p.setPen(QColor("white"))
+                p.drawText(QPointF(pts[0].x() + 8, pts[0].y() + 34), f"{role} hand")
+                p.setPen(Qt.PenStyle.NoPen)
+                if role != "Dominant":
+                    continue
             ax, ay = f.anchor_norm(c.anchor)
             p.setBrush(QColor(255, 196, 0))
             p.drawEllipse(QPointF(ax * w, ay * h), 6, 6)

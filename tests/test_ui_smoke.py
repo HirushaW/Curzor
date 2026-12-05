@@ -145,3 +145,81 @@ def test_calibration_pauses_only_while_sampling_and_restores_state(app, tmp_path
     assert not dlg.timer.isActive()
     assert c.engine.paused  # their pause is kept
     c.shutdown()
+
+
+def test_two_hand_hud_and_preview(app):
+    from curzor.ui.hud import Hud, hands_text
+    from curzor.ui.preview import PreviewWindow
+
+    assert [hands_text(d, h) for d, h in ((True, True), (True, False), (False, True), (False, False))] == \
+        ["2 hands", "dominant", "helper only", "no hands"]
+    st = EngineStatus("cursor", "Cursor", "Move", True, "other", 0.0, "Right",
+                      two_hands=True, helper_present=True, dominant_index=1, helper_index=0)
+    hands = [make_hand("fist", x=0.75, handedness="Left"), make_hand("relaxed", x=0.35),
+             make_hand("relaxed", x=0.5, y=0.9, handedness="Left")]
+    r = FrameReport(status=st, fps=24.0, latency_ms=55.0, frame=np.zeros((480, 640, 3), dtype=np.uint8), hands=hands)
+    hud = Hud("top_left")
+    hud.show_report(r)
+    assert hud.detail.endswith("2 hands")
+    hud.grab()
+    hud.show_report(report(False))  # v1.0 mode: the line is as before
+    assert "hand" not in hud.detail
+    pv = PreviewWindow(Settings())
+    pv.show()
+    pv.show_report(r)
+    assert "Helper: yes" in pv.info.text()
+    assert not pv.image.pixmap().isNull()
+    pv.close()
+
+
+def test_handedness_dialog_decides_and_reports(app):
+    from curzor.ui.handedness_dialog import SAMPLE_S, SETTLE_S, HandednessDialog
+
+    def run(hands_per_frame, frames=20):
+        dlg = HandednessDialog()
+        got, sampling = [], []
+        dlg.finished_swap.connect(got.append)
+        dlg.sampling_changed.connect(sampling.append)
+        dlg.start()
+        dlg.step_start -= SETTLE_S + 0.1  # pretend the settle time has passed
+        for _ in range(frames):
+            dlg.add_report(FrameReport(status=report(False).status, fps=30, latency_ms=40, hands=hands_per_frame))
+        dlg.step_start -= SAMPLE_S
+        dlg._tick()
+        assert sampling == [True, False] and not dlg.timer.isActive()
+        return dlg, got
+
+    dlg, got = run([make_hand(handedness="Left")])  # the raised right hand is called "Left"
+    assert dlg.result is True and dlg.apply_btn.isEnabled()
+    dlg._apply()
+    assert got == [True]
+    dlg, got = run([make_hand(handedness="Right")])
+    assert dlg.result is False
+    dlg._apply()
+    assert got == [False]
+    dlg, got = run([make_hand(handedness="Right"), make_hand(handedness="Left", x=0.8)])
+    assert dlg.result is None and not dlg.apply_btn.isEnabled() and "two hands" in dlg.text.text()
+    dlg, got = run([])
+    assert dlg.result is None and "could not see" in dlg.text.text()
+
+
+def test_controller_handedness_calibration_applies_swap_and_pauses_while_sampling(app, tmp_path):
+    from curzor import paths
+    from curzor.ui.controller import Controller
+
+    c = Controller(app, Settings(), tmp_path / "settings.json", paths.model_path(), dry_run=True)
+    c.show_settings()
+    c.settings_dialog.handedness_requested.emit()  # the button on the Tracking tab
+    dlg = c.handedness
+    assert dlg is not None and dlg.isVisible() and not c.engine.paused
+    c.show_handedness()
+    assert c.handedness is dlg
+    dlg.start()
+    assert c.engine.paused
+    dlg.reject()
+    assert not c.engine.paused
+    dlg.finished_swap.emit(True)
+    assert c.settings.tracking.swap_handedness is True and c.engine.settings.tracking.swap_handedness is True
+    c.apply_settings(c.settings.with_value("tracking", "two_hands", True))
+    assert c.engine.roles is not None
+    c.shutdown()

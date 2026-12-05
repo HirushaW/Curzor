@@ -12,7 +12,7 @@ from typing import Callable
 import numpy as np
 
 from curzor.capture import Camera, CameraError
-from curzor.config import Settings
+from curzor.config import Settings, tracked_hands
 from curzor.engine import Engine, EngineStatus
 from curzor.hand import HandObservation
 
@@ -107,7 +107,7 @@ class Pipeline:
             try:
                 with HandTracker(
                     self.model_path,
-                    num_hands=s.tracking.num_hands,
+                    num_hands=tracked_hands(s.tracking),
                     min_detection_confidence=s.tracking.min_detection_confidence,
                     min_presence_confidence=s.tracking.min_presence_confidence,
                     min_tracking_confidence=s.tracking.min_tracking_confidence,

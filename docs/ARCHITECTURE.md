@@ -4,6 +4,7 @@
 camera thread ──newest frame──▶ pipeline thread ──────────────────────────────▶ SendInput
  (capture.py)                   tracker.py  → HandObservation (21 landmarks)
                                 engine.py   → HandFeatures (hand.py), pose (gestures/pose.py),
+                                              hand roles in two-hand mode (roles.py),
                                               pause gesture (gestures/pause.py)
                                             → ModeManager (modes.py) → active Mode
                                               CursorMode (cursor_mode.py): pinch, scroll,
@@ -25,7 +26,8 @@ hotkey thread: Ctrl+Alt+H (platform_win/win32.py)
 
 | Phase (PROJECT_PLAN.md §9) | Extension point |
 |---|---|
-| B: two hands, per-finger pinches | `FrameContext.other_hands` already carries every non-controlling hand; `HandFeatures.pinch_ratio()` works for any finger; `PinchDetector` is reusable per finger |
+| B: two hands (built, [phase-b/two-hands.md](phase-b/two-hands.md)) | `roles.RoleTracker` names the dominant and the helper hand when two-hand mode is on; modes get the helper as `FrameContext.helper` |
+| B: per-finger pinches | `HandFeatures.pinch_ratio()` works for any finger and either hand; `PinchDetector` is reusable per finger |
 | B: modes, radial menu, Command/Presenter | New `Mode` subclasses registered in `ModeManager`; `exit()` must release what it holds |
 | B: system controls | New `Action` types (keys, media, volume) + their translation in `win32.build_inputs` / new executors |
 | C: taught poses, air-drawn shapes | New recognisers next to `gestures/pose.py`, fed the same `HandFeatures` |

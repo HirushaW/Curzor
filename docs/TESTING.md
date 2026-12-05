@@ -2,7 +2,7 @@
 
 ## Automated (runs in CI on every push)
 
-`python -m pytest` — 129 tests on any OS, plus 4 that run only on Windows:
+`python -m pytest` — 197 tests on any OS, plus 4 that run only on Windows:
 
 | Area | What is checked |
 |---|---|
@@ -17,6 +17,7 @@
 | Tracker | Real model loads, pinned SHA-256, repeated/backwards timestamps handled |
 | Pipeline | Threaded loop with a fake camera + real tracker; settings restart; camera error path |
 | UI | Every window built offscreen; every setting has an editor; edits apply and repair |
+| Two-hand mode (Phase B) | Role decisions (labels, flicker, same label twice, drop-outs, correction), helper hand never acts, drags survive the helper and are released when the dominant hand leaves, left/right calibration, 25 random two-hand sequences. Hands-on steps: [phase-b/two-hands.md](phase-b/two-hands.md) |
 
 The Windows CI job also: runs the Windows-only tests (real `SendInput` → `GetCursorPos` round trip, hotkey thread, single-instance mutex, screen metrics), builds the PyInstaller app, runs `Curzor.exe --self-test`, compiles `CurzorSetup.exe` with Inno Setup 7, **installs it silently, self-tests the installed copy, and uninstalls it**. The installer is uploaded as a build artifact.
 
@@ -44,5 +45,20 @@ These need the hands-on checklist below (plan milestone M5):
    Also drag a slider in the Settings window with Curzor itself: the drag must not let go while values change.
 10. Note the fps/latency shown in the HUD and CPU use in Task Manager.
 11. Uninstall from Settings → Apps.
+
+### Finger pinches (Phase B, Settings → Gestures → *Finger pinches for commands*)
+
+1. Turn on two-hand mode and finger pinches, then open the camera preview.
+2. On each hand, pinch the thumb to the index, middle, ring and little finger, 10 times each. The
+   preview shows "… pinch: ring" and so on. Count misses and wrong fingers (target ≥ 95 % right).
+3. Cursor hand ring and little-finger pinches must never click or right-click.
+4. Hold a helper pinch, then pause with Ctrl+Alt+H: the pinch display clears.
+
+### Swipes and knob (Phase B, Settings → Gestures → *Swipes and knob (helper hand)*)
+
+1. With two-hand mode on, swipe your left hand quickly left, right, up and down, 10 times each.
+   The HUD shows "Helper: swipe left" and so on for 1 s. Count misses and wrong directions.
+2. Move your left hand around normally for 2 minutes without swiping on purpose. Count the false swipes (target: none).
+3. Make a fist with your left hand and turn it like a volume knob. The HUD shows "knob" steps. Small wobbles give nothing.
 
 Report anything off together with `%APPDATA%\Curzor\curzor.log`.

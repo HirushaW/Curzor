@@ -16,6 +16,8 @@ from dataclasses import dataclass, field
 
 from curzor.actions import Action
 from curzor.cursor.mapper import Rect
+from curzor.gestures.finger_pinch import FingerEvent
+from curzor.gestures.motion import MotionEvent
 from curzor.gestures.pose import Pose
 from curzor.hand import HandFeatures
 
@@ -29,7 +31,10 @@ class FrameContext:
     pose: Pose                     # confirmed (stabilised) pose of the controlling hand
     lost: bool                     # True once the hand has been missing for hand_lost_ms
     screen: Rect                   # virtual desktop rectangle in pixels
-    other_hands: tuple[HandFeatures, ...] = field(default_factory=tuple)  # for two-hand modes later
+    other_hands: tuple[HandFeatures, ...] = field(default_factory=tuple)  # every non-controlling hand
+    helper: HandFeatures | None = None  # two-hand mode: the helper hand, if seen this frame
+    helper_pose: Pose = Pose.NONE       # its confirmed (stabilised) pose, for the mode menu and commands
+    events: tuple[FingerEvent | MotionEvent, ...] = ()  # finger-pinch and motion events of this frame
 
 
 class Mode(ABC):

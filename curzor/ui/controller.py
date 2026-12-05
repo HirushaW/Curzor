@@ -12,12 +12,13 @@ from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
 from curzor import __version__
 from curzor.actions import InputSink, RecordingSink
-from curzor.calibration import apply_region
+from curzor.calibration import apply_region, apply_swap
 from curzor.config import Settings, save_settings
 from curzor.cursor.mapper import Rect
 from curzor.engine import Engine
 from curzor.pipeline import FrameReport, Pipeline
 from curzor.ui.calibration_dialog import CalibrationDialog
+from curzor.ui.handedness_dialog import HandednessDialog
 from curzor.ui.hud import Hud
 from curzor.ui.icons import make_icon
 from curzor.ui.preview import PreviewWindow
@@ -86,6 +87,7 @@ class Controller(QObject):
         self.preview: PreviewWindow | None = None
         self.settings_dialog: SettingsDialog | None = None
         self.calibration: CalibrationDialog | None = None
+        self.handedness: HandednessDialog | None = None
         self._paused_before_calibration: bool | None = None
         self._save_timer = QTimer(self)
         self._save_timer.setSingleShot(True)
@@ -114,6 +116,7 @@ class Controller(QObject):
         menu.addAction("Camera preview", self.show_preview)
         menu.addAction("Settings...", self.show_settings)
         menu.addAction("Calibrate active region...", self.show_calibration)
+        menu.addAction("Calibrate left/right hands...", self.show_handedness)
         menu.addSeparator()
         menu.addAction("About Curzor", self.show_about)
         menu.addAction("Quit", self.app.quit)
@@ -154,6 +157,8 @@ class Controller(QObject):
             self.preview.show_report(r)
         if self.calibration is not None and self.calibration.isVisible():
             self.calibration.add_report(r)
+        if self.handedness is not None and self.handedness.isVisible():
+            self.handedness.add_report(r)
         self.status_action.setText(f"{r.status.mode_title}: {r.status.gesture}  ({r.fps:.0f} fps)")
 
     def _on_error(self, message: str) -> None:
@@ -203,6 +208,7 @@ class Controller(QObject):
             self.settings_dialog = SettingsDialog(self.settings)
             self.settings_dialog.settings_changed.connect(self.apply_settings)
             self.settings_dialog.calibrate_requested.connect(self.show_calibration)
+            self.settings_dialog.handedness_requested.connect(self.show_handedness)
         else:
             self.settings_dialog.set_settings(self.settings)
         self.settings_dialog.show()
@@ -222,6 +228,17 @@ class Controller(QObject):
         self.calibration.show()
         self.calibration.raise_()
         self.calibration.activateWindow()
+
+    def show_handedness(self) -> None:
+        # "Raise your right hand": works out whether this camera needs the left/right labels swapped.
+        if self.handedness is None:
+            dlg = HandednessDialog()
+            dlg.finished_swap.connect(lambda swap: self.apply_settings(apply_swap(self.settings, swap)))
+            dlg.sampling_changed.connect(self._calibration_sampling)
+            self.handedness = dlg
+        self.handedness.show()
+        self.handedness.raise_()
+        self.handedness.activateWindow()
 
     def _calibration_sampling(self, active: bool) -> None:
         if active:

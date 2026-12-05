@@ -62,14 +62,32 @@ class CameraSettings:
 @dataclass(frozen=True)
 class TrackingSettings:
     num_hands: int = setting(1, label="Hands to track", min=1, max=2, step=1,
-                             help="v1.0 controls the cursor with one hand. Tracking two costs more CPU.")
+                             help="Used when two-hand mode is off: the cursor follows one hand. "
+                                  "Tracking two costs more CPU.")
     min_detection_confidence: float = setting(0.5, label="Detection confidence", min=0.1, max=0.95, step=0.05)
     min_presence_confidence: float = setting(0.5, label="Presence confidence", min=0.1, max=0.95, step=0.05)
     min_tracking_confidence: float = setting(0.5, label="Tracking confidence", min=0.1, max=0.95, step=0.05)
     control_hand: str = setting("any", label="Controlling hand", choices=("any", "right", "left"),
-                                help="Which hand drives the cursor when two are visible.")
+                                help="Which hand drives the cursor when two are visible. "
+                                     "Used when two-hand mode is off.")
     swap_handedness: bool = setting(False, label="Swap left/right labels",
-                                    help="Turn on if Curzor mixes up your left and right hand.")
+                                    help="Turn on if Curzor mixes up your left and right hand. "
+                                         "'Calibrate left/right hands' sets this for you.")
+    two_hands: bool = setting(False, label="Two-hand mode (dominant + helper hand)",
+                              help="Off: Curzor works exactly as in v1.0. On: the dominant hand drives the "
+                                   "cursor and the other hand is the helper hand. Two hands are tracked.")
+    dominant_hand: str = setting("right", label="Dominant hand (two-hand mode)", choices=("right", "left"),
+                                 help="The hand that drives the cursor in two-hand mode. The other is the helper.")
+    eco_one_hand: bool = setting(False, label="Eco: track one hand only (two-hand mode)",
+                                 help="Saves CPU by tracking a single hand. Only the dominant hand works; "
+                                      "keep the helper hand out of view.")
+
+
+def tracked_hands(t: TrackingSettings) -> int:
+    """How many hands the tracker is asked for (the CPU cost grows with each one)."""
+    if t.two_hands:
+        return 1 if t.eco_one_hand else 2
+    return t.num_hands
 
 
 @dataclass(frozen=True)
@@ -122,6 +140,12 @@ class GestureSettings:
     extend_ratio: float = setting(1.15, label="Finger counts as straight above", min=1.0, max=1.6, step=0.01,
                                   help="Fingertip-to-wrist divided by middle-joint-to-wrist distance.")
     fold_ratio: float = setting(1.0, label="Finger counts as folded below", min=0.6, max=1.3, step=0.01)
+    motion_gestures: bool = setting(False, label="Swipes and knob (helper hand)",
+                                    help="Two-hand mode: swipe the helper hand, or turn it as a fist like a dial, "
+                                         "so these can be bound to commands.")
+    finger_pinches: bool = setting(False, label="Finger pinches for commands",
+                                   help="Recognise thumb pinches to each finger, on both hands, so they can be "
+                                        "bound to commands. Index and middle on the cursor hand stay click and right click.")
     pinch_min_reach: float = setting(0.5, label="Pinch needs fingertip away from palm", min=0.0, max=1.2, step=0.05,
                                      help="Blocks false clicks when the thumb rests on a curled finger "
                                           "(fingertip-to-palm-centre divided by hand size).")

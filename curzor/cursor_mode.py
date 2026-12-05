@@ -23,6 +23,7 @@ from typing import Callable
 from curzor.actions import Action, Button, ButtonDown, ButtonUp, Click, MoveTo
 from curzor.config import Settings
 from curzor.cursor.mapper import CursorMapper
+from curzor.gestures.finger_pinch import CLEAR_WINNER, FINGERS
 from curzor.gestures.pinch import PinchDetector, PinchEvent
 from curzor.gestures.pose import Pose
 from curzor.gestures.scroll import ScrollController
@@ -115,6 +116,14 @@ class CursorMode(Mode):
         r_index = f.pinch_ratio("index")
         r_middle = f.pinch_ratio("middle")
         pinch_pose_ok = ctx.pose not in (Pose.FIST, Pose.TWO)
+        if g.finger_pinches:
+            # Ring and little-finger pinches are commands now: a click needs index or middle to be
+            # the clear nearest of all four fingertips (the finger-pinches rule), or a ring pinch
+            # with the middle fingertip close by would also right-click.
+            ratios = {name: f.pinch_ratio(name) for name in FINGERS}
+            nearest, second = sorted(FINGERS, key=ratios.__getitem__)[:2]
+            pinch_pose_ok = (pinch_pose_ok and nearest in ("index", "middle")
+                             and ratios[nearest] <= CLEAR_WINNER * ratios[second])
         allow_left = pinch_pose_ok and r_index <= r_middle and f.finger_reach("index") >= g.pinch_min_reach
         allow_right = (
             g.right_click_enabled
