@@ -54,4 +54,11 @@ These need the hands-on checklist below (plan milestone M5):
 3. Cursor hand ring and little-finger pinches must never click or right-click.
 4. Hold a helper pinch, then pause with Ctrl+Alt+H: the pinch display clears.
 
+### Swipes and knob (Phase B, Settings → Gestures → *Swipes and knob (helper hand)*)
+
+1. With two-hand mode on, swipe your left hand quickly left, right, up and down, 10 times each.
+   The HUD shows "Helper: swipe left" and so on for 1 s. Count misses and wrong directions.
+2. Move your left hand around normally for 2 minutes without swiping on purpose. Count the false swipes (target: none).
+3. Make a fist with your left hand and turn it like a volume knob. The HUD shows "knob" steps. Small wobbles give nothing.
+
 Report anything off together with `%APPDATA%\Curzor\curzor.log`.

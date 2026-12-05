@@ -46,12 +46,14 @@ def make_hand(
     handedness: str = "Right",
     score: float = 0.95,
     pinch_gap: float = 0.05,
+    roll: float = 0.0,
 ) -> HandObservation:
     """pose: relaxed | open | fist | two | point | pinch_index | pinch_middle | pinch_ring |
     pinch_pinky | fist_thumb_over | point_thumb_on_middle.
 
     x, y: wrist position (image-normalised). size: wrist-to-middle-knuckle length in image heights.
     pinch_gap: thumb-to-fingertip distance for the pinch poses, in palm units.
+    roll: rotation of the whole hand about the wrist, in degrees, clockwise as seen in the image.
     """
     ext = {"index": True, "middle": True, "ring": True, "pinky": True}
     spread = False
@@ -88,6 +90,10 @@ def make_hand(
     for idx, p in zip((LM.THUMB_CMC, LM.THUMB_MCP, LM.THUMB_IP, LM.THUMB_TIP), thumb):
         pts[idx] = p
 
+    if roll:
+        c, s_ = math.cos(math.radians(roll)), math.sin(math.radians(roll))
+        # image y points down, so this rotation is clockwise on screen
+        pts = {k: (px * c - py * s_, px * s_ + py * c) for k, (px, py) in pts.items()}
     arr = np.zeros((21, 3))
     for idx, (px, py) in pts.items():
         # palm units -> image heights -> normalised x (divide by aspect) / y

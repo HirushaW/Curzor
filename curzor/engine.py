@@ -17,6 +17,7 @@ from curzor.config import Settings
 from curzor.cursor.mapper import Rect
 from curzor.cursor_mode import CursorMode
 from curzor.gestures.finger_pinch import FingerEvent, FingerPinches
+from curzor.gestures.motion import MotionEvent, MotionGestures
 from curzor.gestures.pause import PauseGesture
 from curzor.gestures.pose import Pose, PoseStabilizer, classify_pose
 from curzor.hand import HandFeatures, HandObservation
@@ -40,6 +41,7 @@ class EngineStatus:
     helper_pose: str = Pose.NONE.value
     dominant_pinch: str = ""  # finger-pinches: the finger each hand is pinching, "" if none
     helper_pinch: str = ""
+    last_motion: str = ""     # motion-gestures: last swipe/knob for 1 s, e.g. "swipe left"
     dominant_index: int = -1     # position of each role's hand in this frame's observations
     helper_index: int = -1
 
@@ -103,8 +105,11 @@ class Engine:
         self.helper_stabilizer = PoseStabilizer(g.confirm_frames)
         self.pinches = ({"dominant": FingerPinches("dominant", g), "helper": FingerPinches("helper", g)}
                         if g.finger_pinches else {})
-        self._queued_events: list[FingerEvent] = []
-        self.last_events: tuple[FingerEvent, ...] = ()
+        self.motion = (MotionGestures("helper")
+                       if g.motion_gestures and settings.tracking.two_hands else None)
+        self._last_motion: tuple[str, float] | None = None  # (text, time) for the HUD
+        self._queued_events: list[FingerEvent | MotionEvent] = []
+        self.last_events: tuple[FingerEvent | MotionEvent, ...] = ()
         self.pause_gesture = PauseGesture(settings.pause)
         tr = settings.tracking
         self.roles = RoleTracker(tr.dominant_hand.capitalize(), g.hand_lost_ms / 1000.0) if tr.two_hands else None
@@ -183,6 +188,8 @@ class Engine:
         self.stabilizer.reset()
         self.helper_stabilizer.reset()
         self._queued_events += self._cancel_pinches()  # a pinch held across a pause never completes as a tap
+        if self.motion is not None:
+            self.motion.reset()
         log.info("Mode -> %s", self.modes.current_name)
         if self._on_mode_change is not None:
             try:
@@ -237,9 +244,14 @@ class Engine:
 
         events = self._queued_events
         self._queued_events = []
-        if self.pinches and not self.modes.paused:
+        if self.pinches and not self.modes.paused:  # (motion gestures follow below)
             events += self.pinches["dominant"].update(hand, t)
             events += self.pinches["helper"].update(helper, t)
+        if self.motion is not None and not self.modes.paused:
+            moved = self.motion.update(helper, helper_pose, t)
+            if moved:
+                self._last_motion = (moved[-1].kind.replace("_", " "), t)
+            events += moved
         self.last_events = tuple(events)
 
         if lost:
@@ -272,6 +284,7 @@ class Engine:
             helper_pose=helper_pose.value,
             dominant_pinch=self.pinches["dominant"].held or "" if self.pinches else "",
             helper_pinch=self.pinches["helper"].held or "" if self.pinches else "",
+            last_motion=self._last_motion[0] if self._last_motion and t - self._last_motion[1] <= 1.0 else "",
             dominant_index=_index_of(feats, hand),
             helper_index=_index_of(feats, helper),
         )

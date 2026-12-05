@@ -63,6 +63,8 @@ class Hud(QWidget):
         self.detail = f"{r.fps:4.0f} fps   {r.latency_ms:3.0f} ms"
         if r.status.two_hands:
             self.detail += "   " + hands_text(r.status.hand_present, r.status.helper_present)
+        if r.status.last_motion:
+            self.detail += f"   Helper: {r.status.last_motion}"
         for who, finger in (("Cursor hand", r.status.dominant_pinch), ("Helper", r.status.helper_pinch)):
             if finger:
                 self.detail += f"   {who}: {finger} pinch"

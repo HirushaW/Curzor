@@ -140,6 +140,9 @@ class GestureSettings:
     extend_ratio: float = setting(1.15, label="Finger counts as straight above", min=1.0, max=1.6, step=0.01,
                                   help="Fingertip-to-wrist divided by middle-joint-to-wrist distance.")
     fold_ratio: float = setting(1.0, label="Finger counts as folded below", min=0.6, max=1.3, step=0.01)
+    motion_gestures: bool = setting(False, label="Swipes and knob (helper hand)",
+                                    help="Two-hand mode: swipe the helper hand, or turn it as a fist like a dial, "
+                                         "so these can be bound to commands.")
     finger_pinches: bool = setting(False, label="Finger pinches for commands",
                                    help="Recognise thumb pinches to each finger, on both hands, so they can be "
                                         "bound to commands. Index and middle on the cursor hand stay click and right click.")
