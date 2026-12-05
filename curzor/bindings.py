@@ -112,6 +112,7 @@ def default_bindings() -> BindingSet:
                 Binding("helper.swipe_right", "keys", "alt+right"),
                 Binding("helper.swipe_up", "window.task_view"),
                 Binding("helper.swipe_down", "window.show_desktop"),
+                Binding("helper.pinch.pinky.hold", "mode.keyboard"),
                 Binding("draw.circle", "keys", "win+shift+s"),
                 Binding("draw.check", "keys", "ctrl+s"),
                 Binding("draw.zigzag", "keys", "ctrl+z"),

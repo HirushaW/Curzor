@@ -21,7 +21,8 @@ import sys
 import threading
 from typing import Callable, Sequence
 
-from curzor.actions import Action, Button, ButtonDown, ButtonUp, Click, KeyChord, MoveTo, Scroll, SystemCommand
+from curzor.actions import (Action, Button, ButtonDown, ButtonUp, Click, KeyChord, MoveTo, Scroll, SystemCommand,
+                            TypeText, valid_text)
 from curzor.cursor.mapper import Rect
 
 log = logging.getLogger(__name__)
@@ -46,6 +47,7 @@ MOUSEEVENTF_ABSOLUTE = 0x8000
 
 KEYEVENTF_EXTENDEDKEY = 0x0001
 KEYEVENTF_KEYUP = 0x0002
+KEYEVENTF_UNICODE = 0x0004
 
 # Virtual-key codes for curzor.commands.KEY_NAMES; True = extended key.
 _VK: dict[str, tuple[int, bool]] = {
@@ -170,6 +172,26 @@ def key_input(name: str, up: bool) -> INPUT:
     return inp
 
 
+def unicode_inputs(text: str) -> list[INPUT]:
+    """Key down + up per UTF-16 code unit (an emoji becomes its surrogate pair)."""
+    if not valid_text(text):
+        return []
+    data = text.encode("utf-16-le")
+    out: list[INPUT] = []
+    for i in range(0, len(data), 2):
+        unit = data[i] | (data[i + 1] << 8)
+        for up in (False, True):
+            inp = INPUT()
+            inp.type = INPUT_KEYBOARD
+            inp.ki.wVk = 0
+            inp.ki.wScan = unit
+            inp.ki.dwFlags = KEYEVENTF_UNICODE | (KEYEVENTF_KEYUP if up else 0)
+            inp.ki.time = 0
+            inp.ki.dwExtraInfo = 0
+            out.append(inp)
+    return out
+
+
 def build_inputs(actions: Sequence[Action], screen: Rect) -> list[INPUT]:
     """Translate actions into INPUT structures (pure; testable on any OS)."""
     out: list[INPUT] = []
@@ -194,6 +216,8 @@ def build_inputs(actions: Sequence[Action], screen: Rect) -> list[INPUT]:
             downs = [key_input(k, False) for k in a.keys]
             ups = [key_input(k, True) for k in reversed(a.keys)]
             out.extend(downs + ups)
+        elif isinstance(a, TypeText):
+            out.extend(unicode_inputs(a.text))
         elif isinstance(a, SystemCommand):
             continue  # not input: SendInputSink hands it to the SystemRunner
         else:  # pragma: no cover - exhaustive over Action

@@ -162,3 +162,15 @@ def test_punctuation_keys_use_the_oem_virtual_keys():
     inputs = w.build_inputs([KeyChord(("plus",)), KeyChord(("minus",)), KeyChord(("comma",)), KeyChord(("period",))],
                             SCREEN)
     assert [v for _t, v, f in _keys(inputs) if not f & w.KEYEVENTF_KEYUP] == [0xBB, 0xBD, 0xBC, 0xBE]
+
+
+def test_type_text_uses_unicode_events_and_surrogate_pairs():
+    from curzor.actions import TypeText
+
+    U, UP = w.KEYEVENTF_UNICODE, w.KEYEVENTF_KEYUP
+    ins = w.build_inputs([TypeText("Hé😀")], SCREEN)
+    got = [(i.type, i.ki.wVk, i.ki.wScan, i.ki.dwFlags) for i in ins]
+    K = w.INPUT_KEYBOARD
+    assert got == [(K, 0, 0x48, U), (K, 0, 0x48, U | UP), (K, 0, 0xE9, U), (K, 0, 0xE9, U | UP),
+                   (K, 0, 0xD83D, U), (K, 0, 0xD83D, U | UP), (K, 0, 0xDE00, U), (K, 0, 0xDE00, U | UP)]
+    assert w.build_inputs([TypeText(""), TypeText("a\nb"), TypeText("x" * 65)], SCREEN) == []

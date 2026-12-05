@@ -12,14 +12,17 @@ import threading
 from dataclasses import dataclass, replace
 from typing import Callable, Sequence
 
-from curzor.actions import Action, GuardedSink, InputSink
+from curzor.actions import Action, GuardedSink, InputSink, SystemCommand
 from curzor.bindings import BindingSet, Dispatcher
 from curzor.config import Settings
 from curzor.cursor.mapper import Rect
 from curzor.cursor_mode import CursorMode
 from curzor.draw_mode import DrawEvent, DrawMode
 from curzor.gestures.strokes import Recognizer, builtin_templates
+from curzor.keyboard_mode import KeyboardMode, KeyboardView
 from curzor.presenter_mode import PresenterMode
+from curzor.suggestions import Suggester
+from curzor.words import COMMON_WORDS
 from curzor.gestures.finger_pinch import FingerEvent, FingerPinches
 from curzor.gestures.motion import MotionEvent, MotionGestures
 from curzor.gestures.mode_menu import ModeMenu
@@ -58,6 +61,7 @@ class EngineStatus:
     stroke: tuple[tuple[float, float], ...] = ()  # Draw mode: the stroke being drawn, for the pad
     captured_id: int = 0         # shape recording: number of strokes captured so far, and the last one
     captured_stroke: tuple[tuple[float, float], ...] = ()
+    keyboard: KeyboardView | None = None  # Keyboard mode: what the on-screen keyboard shows
     dominant_index: int = -1     # position of each role's hand in this frame's observations
     helper_index: int = -1
 
@@ -99,6 +103,8 @@ class Engine:
         shapes: Recognizer | None = None,
     ) -> None:
         self._shapes = shapes if shapes is not None else Recognizer(builtin_templates())
+        self._suggester = Suggester(COMMON_WORDS)  # outlives rebuilds; session words live in memory only
+        self._keyboard_return = "cursor"           # the mode Keyboard mode returns to
         self._lock = threading.RLock()
         self.dispatcher = dispatcher
         self._poses = poses if poses is not None else PoseLibrary({})
@@ -143,7 +149,8 @@ class Engine:
         dbl = self._double_click_ms()
         self.modes = ModeManager({"cursor": CursorMode(settings, dbl, self._cursor_pos),
                                   "presenter": PresenterMode(settings, dbl, self._cursor_pos),
-                                  "draw": DrawMode(settings, self._shapes)}, initial=initial)
+                                  "draw": DrawMode(settings, self._shapes),
+                                  "keyboard": KeyboardMode(settings, self._suggester)}, initial=initial)
 
     # ------------------------------------------------------------------ control
     def update_settings(self, settings: Settings) -> None:
@@ -251,7 +258,26 @@ class Engine:
         self._after_switch(self.modes.toggle_pause(t))
 
     def _change_mode(self, name: str, t: float) -> None:
+        cur = self.modes.current_name
+        if name == "keyboard" and cur != "keyboard":
+            self._keyboard_return = cur if cur != "paused" else "cursor"
         self._after_switch(self.modes.switch(name, t))
+
+    def _run_mode_command(self, name: str, t: float) -> None:
+        """A bound ``mode.<name>`` command. ``keyboard`` toggles the keyboard."""
+        if name != "keyboard":
+            return
+        if self.modes.current_name == "keyboard":
+            self._change_mode(self._keyboard_return, t)
+        else:
+            self._change_mode("keyboard", t)
+
+    def _dispatch(self, actions: list[Action], t: float) -> None:
+        """Send what the bindings produced; mode commands are handled here and never sent."""
+        mode_cmds = [a for a in actions if isinstance(a, SystemCommand) and a.name == "mode"]
+        self._send([a for a in actions if not (isinstance(a, SystemCommand) and a.name == "mode")])
+        for a in mode_cmds:
+            self._run_mode_command(a.arg, t)
 
     def _after_switch(self, actions: list[Action]) -> None:
         self._send(actions)
@@ -354,15 +380,19 @@ class Engine:
         ctx = FrameContext(t=t, hand=hand, pose=pose, lost=lost, screen=self._screen(), other_hands=others,
                            helper=helper, helper_pose=helper_pose, events=self.last_events)
         self._send(self.modes.current.update(ctx))
+        kbd = self.modes.current
+        if isinstance(kbd, KeyboardMode) and kbd.kb.close_requested:
+            kbd.kb.close_requested = False
+            self._change_mode(self._keyboard_return, t)
         drawn = self.modes.current.take_events()
         if drawn:
             self.last_events = self.last_events + tuple(drawn)
         menu_open = self.menu is not None and self.menu.open
         if self.dispatcher is not None and not menu_open:
-            if self.modes.current_name in ("cursor", "draw"):
-                self._send(self.dispatcher.handle(self.last_events, t))
+            if self.modes.current_name in ("cursor", "draw", "keyboard"):
+                self._dispatch(self.dispatcher.handle(self.last_events, t), t)
             elif self.modes.current_name == "presenter":
-                self._send(self.dispatcher.handle(self.last_events, t, profile=PRESENTER_PROFILE))
+                self._dispatch(self.dispatcher.handle(self.last_events, t, profile=PRESENTER_PROFILE), t)
         if choice == "pause":
             self._toggle(t)
         elif choice is not None and choice != self.modes.current_name:
@@ -397,6 +427,7 @@ class Engine:
             menu_highlight=self.menu.highlight if self.menu is not None else "",
             menu_progress=self.menu.progress(t) if self.menu is not None and not self.modes.paused else 0.0,
             last_motion=self._last_motion[0] if self._last_motion and t - self._last_motion[1] <= 1.0 else "",
+            keyboard=mode.view(t) if isinstance(mode, KeyboardMode) else None,
             dominant_index=_index_of(feats, hand),
             helper_index=_index_of(feats, helper),
         )

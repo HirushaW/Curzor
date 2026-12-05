@@ -27,6 +27,7 @@ from curzor.ui.draw_pad import DrawPad
 from curzor.ui.handedness_dialog import HandednessDialog
 from curzor.ui.hud import Hud
 from curzor.ui.icons import make_icon
+from curzor.ui.keyboard_overlay import KeyboardOverlay
 from curzor.ui.mode_menu_overlay import ModeMenuOverlay
 from curzor.ui.preview import PreviewWindow
 from curzor.ui.settings_dialog import SettingsDialog
@@ -35,7 +36,7 @@ from curzor.ui.teach_dialog import TeachDialog
 log = logging.getLogger(__name__)
 IS_WINDOWS = sys.platform == "win32"
 HOTKEY_TEXT = "Ctrl+Alt+H"
-MODE_TITLES = {"cursor": "Cursor", "presenter": "Presenter", "draw": "Draw", "paused": "Paused"}
+MODE_TITLES = {"cursor": "Cursor", "presenter": "Presenter", "draw": "Draw", "keyboard": "Keyboard", "paused": "Paused"}
 
 
 class Bridge(QObject):
@@ -107,6 +108,7 @@ class Controller(QObject):
         self.hud = Hud(settings.ui.hud_corner)
         self.menu_overlay = ModeMenuOverlay()
         self.draw_pad = DrawPad()
+        self.keyboard_overlay = KeyboardOverlay()
         self.preview: PreviewWindow | None = None
         self.settings_dialog: SettingsDialog | None = None
         self.calibration: CalibrationDialog | None = None
@@ -204,6 +206,7 @@ class Controller(QObject):
             self.teach_dialog.add_report(r)
         self.menu_overlay.show_state(r.status.menu_open, r.status.menu_highlight)
         self.draw_pad.show_stroke(r.status.stroke)
+        self.keyboard_overlay.show_view(r.status.keyboard)
         self.status_action.setText(f"{r.status.mode_title}: {r.status.gesture}  ({r.fps:.0f} fps)")
 
     def _on_error(self, message: str) -> None:
@@ -223,6 +226,8 @@ class Controller(QObject):
         self.hud.show_message(title, "Paused" if paused else f"{title} mode")
         if paused:
             self.menu_overlay.show_state(False, "")
+        if mode != "keyboard":
+            self.keyboard_overlay.show_view(None)
 
     def _tray_activated(self, reason: QSystemTrayIcon.ActivationReason) -> None:
         if reason == QSystemTrayIcon.ActivationReason.Trigger:
@@ -488,4 +493,5 @@ class Controller(QObject):
                 self._save()
             self.menu_overlay.hide()
             self.draw_pad.hide()
+            self.keyboard_overlay.hide()
             self.tray.hide()

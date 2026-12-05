@@ -27,6 +27,7 @@ from curzor.gestures.finger_pinch import CLEAR_WINNER, FINGERS
 from curzor.gestures.pinch import PinchDetector, PinchEvent
 from curzor.gestures.pose import Pose
 from curzor.gestures.scroll import ScrollController
+from curzor.hand import HandFeatures
 from curzor.modes import FrameContext, Mode
 
 
@@ -49,6 +50,31 @@ _LABELS = {
     CState.SCROLL: "Scroll",
     CState.CLUTCH: "Clutch",
 }
+
+
+def pinch_allowed(f: HandFeatures, pose: Pose, settings: Settings,
+                  right_enabled: bool | None = None) -> tuple[bool, bool]:
+    """May a thumb + index (left) or thumb + middle (right) pinch start now? Shared with Keyboard mode."""
+    g = settings.gestures
+    r_index = f.pinch_ratio("index")
+    r_middle = f.pinch_ratio("middle")
+    pinch_pose_ok = pose not in (Pose.FIST, Pose.TWO)
+    if g.finger_pinches:
+        # Ring and little-finger pinches are commands now: a click needs index or middle to be
+        # the clear nearest of all four fingertips (the finger-pinches rule), or a ring pinch
+        # with the middle fingertip close by would also right-click.
+        ratios = {name: f.pinch_ratio(name) for name in FINGERS}
+        nearest, second = sorted(FINGERS, key=ratios.__getitem__)[:2]
+        pinch_pose_ok = (pinch_pose_ok and nearest in ("index", "middle")
+                         and ratios[nearest] <= CLEAR_WINNER * ratios[second])
+    allow_left = pinch_pose_ok and r_index <= r_middle and f.finger_reach("index") >= g.pinch_min_reach
+    allow_right = (
+        (g.right_click_enabled if right_enabled is None else right_enabled)
+        and pinch_pose_ok
+        and r_middle < r_index
+        and f.finger_reach("middle") >= g.pinch_min_reach
+    )
+    return allow_left, allow_right
 
 
 class CursorMode(Mode):
@@ -112,25 +138,9 @@ class CursorMode(Mode):
                     self.mapper.set_cursor_position(*pos)
             self.state = CState.MOVE
 
-        g = self.s.gestures
         r_index = f.pinch_ratio("index")
         r_middle = f.pinch_ratio("middle")
-        pinch_pose_ok = ctx.pose not in (Pose.FIST, Pose.TWO)
-        if g.finger_pinches:
-            # Ring and little-finger pinches are commands now: a click needs index or middle to be
-            # the clear nearest of all four fingertips (the finger-pinches rule), or a ring pinch
-            # with the middle fingertip close by would also right-click.
-            ratios = {name: f.pinch_ratio(name) for name in FINGERS}
-            nearest, second = sorted(FINGERS, key=ratios.__getitem__)[:2]
-            pinch_pose_ok = (pinch_pose_ok and nearest in ("index", "middle")
-                             and ratios[nearest] <= CLEAR_WINNER * ratios[second])
-        allow_left = pinch_pose_ok and r_index <= r_middle and f.finger_reach("index") >= g.pinch_min_reach
-        allow_right = (
-            g.right_click_enabled
-            and pinch_pose_ok
-            and r_middle < r_index
-            and f.finger_reach("middle") >= g.pinch_min_reach
-        )
+        allow_left, allow_right = pinch_allowed(f, ctx.pose, self.s)
 
         st = self.state
         if st == CState.LEFT_PINCH:

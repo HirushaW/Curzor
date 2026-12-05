@@ -52,6 +52,7 @@ COMMANDS: dict[str, CommandSpec] = {
     "brightness.down": CommandSpec("Brightness down"),
     "keys": CommandSpec("Keyboard shortcut", arg="keys"),
     "launch": CommandSpec("Open app, file or URL", arg="target"),
+    "mode.keyboard": CommandSpec("Show or hide the keyboard"),
 }
 
 _FIXED_CHORDS: dict[str, tuple[str, ...]] = {
@@ -101,6 +102,8 @@ def build_actions(command: str, arg: str = "") -> list[Action]:
         return [KeyChord(chord)] if chord else []
     if command == "launch":
         return [SystemCommand("launch", arg.strip())] if safe_launch_target(arg) else []
+    if command == "mode.keyboard":
+        return [SystemCommand("mode", "keyboard")]  # handled by the engine, never sent
     if command == "system.lock":
         return [SystemCommand("lock", "")]
     if command == "brightness.up":
