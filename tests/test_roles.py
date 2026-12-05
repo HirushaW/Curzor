@@ -1,121 +1,189 @@
-"""Two-hand role assignment: dominant hand drives the cursor, the other is the helper."""
+"""Two-hand mode: which hand is dominant and which is the helper (curzor/roles.py)."""
+
+import pytest
 
 from curzor.hand import HandFeatures
 from curzor.roles import RoleTracker
 from tests.handgen import make_hand
 
-
-def hand(label, x, pose="relaxed", score=0.9):
-    return HandFeatures.from_observation(make_hand(pose, x=x, handedness=label, score=score), mirror=False)
+DT = 1 / 30
 
 
-def test_no_hands_no_roles():
-    r = RoleTracker("right", confirm_frames=2).update([])
-    assert r.dominant is None and r.helper is None
+def hand(label, x, score=0.95, y=0.6):
+    return HandFeatures.from_observation(make_hand(x=x, y=y, handedness=label, score=score), mirror=False)
 
 
-def test_single_hand_is_dominant_whatever_its_label():
-    rt = RoleTracker("right", confirm_frames=2)
-    left_only = hand("Left", 0.5)
-    roles = rt.update([left_only])
-    assert roles.dominant is left_only and roles.helper is None
+def test_roles_follow_the_labels():
+    rt = RoleTracker("Right")
+    right, left = hand("Right", 0.3), hand("Left", 0.7)
+    r = rt.update([left, right], 0.0)
+    assert r.dominant is right and r.helper is left
+    assert rt.update([], 1.0) == type(r)()  # nothing seen: both roles empty
 
 
-def test_two_hands_dominant_by_label():
-    rt = RoleTracker("right", confirm_frames=2)
-    r_hand, l_hand = hand("Right", 0.3, score=0.6), hand("Left", 0.7, score=0.99)
-    roles = rt.update([l_hand, r_hand])
-    assert roles.dominant is r_hand and roles.helper is l_hand
+def test_left_handed_user():
+    rt = RoleTracker("Left")
+    right, left = hand("Right", 0.3), hand("Left", 0.7)
+    r = rt.update([right, left], 0.0)
+    assert r.dominant is left and r.helper is right
 
 
-def test_left_handed_setting():
-    rt = RoleTracker("left", confirm_frames=2)
-    r_hand, l_hand = hand("Right", 0.3), hand("Left", 0.7)
-    roles = rt.update([r_hand, l_hand])
-    assert roles.dominant is l_hand and roles.helper is r_hand
+def test_single_hand_takes_the_role_of_its_label():
+    assert RoleTracker("Right").update([hand("Left", 0.5)], 0.0).dominant is None
+    assert RoleTracker("Right").update([hand("Left", 0.5)], 0.0).helper is not None
+    assert RoleTracker("Right").update([hand("Right", 0.5)], 0.0).helper is None
 
 
-def test_brief_label_swap_does_not_flip_roles():
-    rt = RoleTracker("right", confirm_frames=2)
-    rt.update([hand("Right", 0.3), hand("Left", 0.7)])
-    # the model swaps labels for one frame while the hands stay put
-    roles = rt.update([hand("Left", 0.3), hand("Right", 0.7)])
-    assert roles.dominant.norm_points[0, 0] < 0.5  # still the hand at x=0.3
-    roles = rt.update([hand("Right", 0.3), hand("Left", 0.7)])
-    assert roles.dominant.norm_points[0, 0] < 0.5
+def test_label_flicker_does_not_move_the_roles():
+    rt = RoleTracker("Right")
+    t = 0.0
+    for _ in range(5):
+        rt.update([hand("Right", 0.3), hand("Left", 0.7)], t)
+        t += DT
+    # For three frames the model calls the dominant hand "Left" (seen edge-on, say).
+    for _ in range(3):
+        d, h = hand("Left", 0.3), hand("Left", 0.7)
+        r = rt.update([d, h], t)
+        assert r.dominant is d and r.helper is h
+        t += DT
+    # And a single frame where both labels are the wrong way round.
+    d, h = hand("Left", 0.3), hand("Right", 0.7)
+    r = rt.update([d, h], t)
+    assert r.dominant is d and r.helper is h
 
 
-def test_lasting_label_disagreement_follows_the_label_after_confirm_frames():
-    rt = RoleTracker("right", confirm_frames=2)
-    rt.update([hand("Right", 0.3), hand("Left", 0.7)])
-    xs = []
-    for _ in range(4):
-        roles = rt.update([hand("Left", 0.3), hand("Right", 0.7)])
-        xs.append(roles.dominant.norm_points[0, 0])
-    assert xs[0] < 0.5  # first disagreeing frame: continuity
-    assert all(x > 0.5 for x in xs[2:])  # within confirm_frames + 1 frames: the label wins
-    # and once switched it does not flip back while the labels stay
-    assert rt.update([hand("Left", 0.3), hand("Right", 0.7)]).dominant.norm_points[0, 0] > 0.5
+def test_roles_follow_moving_hands_that_cross_sides():
+    rt = RoleTracker("Right")
+    t = 0.0
+    for i in range(40):  # the hands swap sides slowly, labels stay correct
+        xd, xh = 0.3 + 0.01 * i, 0.7 - 0.01 * i
+        d, h = hand("Right", xd, y=0.4), hand("Left", xh, y=0.8)
+        r = rt.update([h, d], t)
+        assert r.dominant is d and r.helper is h
+        t += DT
 
 
-def test_hands_crossing_keep_roles():
-    rt = RoleTracker("right", confirm_frames=2)
-    for i in range(10):  # hands move past each other, labels stay with the hands
-        a = 0.3 + 0.04 * i
-        b = 0.7 - 0.04 * i
-        roles = rt.update([hand("Right", a), hand("Left", b)])
-        assert roles.dominant.handedness == "Right"
+def test_two_hands_with_the_same_label_get_two_roles():
+    rt = RoleTracker("Right")
+    a, b = hand("Right", 0.3, score=0.9), hand("Right", 0.7, score=0.6)
+    r = rt.update([b, a], 0.0)
+    assert r.dominant is a and r.helper is b  # the more confident "Right" drives the cursor
+    # They keep those roles while the labels stay the same (continuity), however long it lasts.
+    t = DT
+    for _ in range(60):
+        a, b = hand("Right", 0.3, score=0.6), hand("Right", 0.7, score=0.9)
+        r = rt.update([a, b], t)
+        assert r.dominant is a and r.helper is b
+        t += DT
 
 
-def test_same_label_pair_keeps_the_hand_nearest_the_previous_dominant():
-    rt = RoleTracker("right", confirm_frames=2)
-    rt.update([hand("Right", 0.3), hand("Left", 0.7)])
-    roles = rt.update([hand("Right", 0.72), hand("Right", 0.31)])
-    assert roles.dominant.norm_points[0, 0] < 0.5
-    assert roles.helper.norm_points[0, 0] > 0.5
+def test_wrong_first_guess_is_corrected_after_a_while():
+    rt = RoleTracker("Right")
+    t = 0.0
+    r = rt.update([hand("Left", 0.5)], t)  # first frame mislabelled: taken for the helper
+    assert r.helper is not None and r.dominant is None
+    switched_at = None
+    for _ in range(30):
+        t += DT
+        r = rt.update([hand("Right", 0.5)], t)
+        if r.dominant is not None and switched_at is None:
+            switched_at = t
+    assert switched_at is not None and RoleTracker.RELABEL_S <= switched_at <= RoleTracker.RELABEL_S + 3 * DT
+    assert r.dominant is not None and r.helper is None  # and it stays corrected
 
 
-def test_same_label_pair_without_history_takes_higher_score():
-    rt = RoleTracker("right", confirm_frames=2)
-    a, b = hand("Left", 0.3, score=0.6), hand("Left", 0.7, score=0.9)
-    roles = rt.update([a, b])
-    assert roles.dominant is b and roles.helper is a
+def test_both_wrong_swap_together():
+    rt = RoleTracker("Right")
+    t = 0.0
+    rt.update([hand("Right", 0.3), hand("Left", 0.7)], t)
+    for _ in range(20):  # from now on the labels say the opposite, consistently
+        t += DT
+        a, b = hand("Left", 0.3), hand("Right", 0.7)
+        r = rt.update([a, b], t)
+    assert r.dominant is b and r.helper is a
 
 
-def test_one_to_two_hands_keeps_the_first_hand_dominant_even_if_it_is_the_other_label():
-    rt = RoleTracker("right", confirm_frames=2)
-    rt.update([hand("Left", 0.3)])  # alone: it drives the cursor
-    roles = rt.update([hand("Left", 0.3), hand("Right", 0.7)])
-    assert roles.dominant.norm_points[0, 0] < 0.5  # no jump on the frame the 2nd hand appears
+def test_brief_dropout_keeps_the_role_and_a_long_one_frees_it():
+    rt = RoleTracker("Right", hold_s=0.2)
+    t = 0.0
+    for _ in range(5):
+        rt.update([hand("Right", 0.5)], t)
+        t += DT
+    rt.update([], t)                       # one missing frame
+    t += DT
+    r = rt.update([hand("Left", 0.5)], t)  # back, mislabelled: still the dominant hand
+    assert r.dominant is not None
+    t += 1.0                               # gone for a second: the role is free again
+    assert rt.update([], t).dominant is None
+    t += DT
+    assert rt.update([hand("Left", 0.5)], t).helper is not None
 
 
-def test_helper_alone_after_dominant_drops_out_stays_helper():
-    rt = RoleTracker("right", confirm_frames=2)
-    rt.update([hand("Right", 0.3), hand("Left", 0.7)])
-    roles = rt.update([hand("Left", 0.7)])  # dominant missed for a frame
-    assert roles.dominant is None and roles.helper is not None
-    roles = rt.update([hand("Right", 0.31), hand("Left", 0.7)])
-    assert roles.dominant.norm_points[0, 0] < 0.5
+def test_hand_far_from_the_old_position_is_a_new_hand():
+    rt = RoleTracker("Right")
+    rt.update([hand("Right", 0.2)], 0.0)
+    r = rt.update([hand("Left", 0.9)], DT)  # the right hand left, the left hand came in elsewhere
+    assert r.dominant is None and r.helper is not None
 
 
-def test_after_reset_a_lone_hand_becomes_dominant():
-    rt = RoleTracker("right", confirm_frames=2)
-    rt.update([hand("Right", 0.3), hand("Left", 0.7)])
-    rt.reset()  # the engine resets once the dominant hand is really lost
-    assert rt.update([hand("Left", 0.7)]).dominant is not None
+def test_near_both_tracks_the_label_decides():
+    rt = RoleTracker("Right", hold_s=0.5)
+    t = 0.0
+    for _ in range(5):  # hands close together
+        rt.update([hand("Right", 0.48), hand("Left", 0.52)], t)
+        t += DT
+    left = hand("Left", 0.50)  # one hand hides the other; what is left is between both old positions
+    r = rt.update([left], t)
+    assert r.helper is left and r.dominant is None
 
 
-def test_handedness_verdict():
-    from curzor.roles import handedness_verdict
-
-    assert handedness_verdict(["Right"] * 3, "Right") == "retry"  # fewer than 5 frames
-    assert handedness_verdict(["Right"] * 20, "Right") == "ok"
-    assert handedness_verdict(["Left"] * 16 + ["Right"] * 4, "Right") == "swap"  # 80 % wrong
-    assert handedness_verdict(["Left"] * 15 + ["Right"] * 5, "Right") == "unsure"  # 75 %: don't touch
-    assert handedness_verdict(["Right"] * 10 + ["Left"] * 10, "Right") == "unsure"
+def test_unknown_labels_and_third_hands_are_ignored():
+    rt = RoleTracker("Right")
+    assert rt.update([hand("Unknown", 0.5)], 0.0) == rt.update([], 0.0)
+    a, b, c = hand("Right", 0.2), hand("Left", 0.5), hand("Left", 0.8, score=0.5)
+    r = RoleTracker("Right").update([a, b, c], 0.0)
+    assert r.dominant is a and r.helper is b
 
 
-def test_handedness_verdict_boundary_80_percent_right_is_ok():
-    from curzor.roles import handedness_verdict
+def test_bad_arguments():
+    with pytest.raises(ValueError):
+        RoleTracker("Both")
+    rt = RoleTracker("Right")
+    rt.update([hand("Right", 0.5)], 5.0)
+    assert rt.update([hand("Left", 0.5)], 1.0).helper is not None  # time went backwards: start afresh
 
-    assert handedness_verdict(["Right"] * 16 + ["Left"] * 4, "Right") == "ok"
+
+def test_helper_does_not_inherit_a_missing_dominant_role_by_moving_near_it():
+    rt = RoleTracker("Right", hold_s=0.2)
+    t = 0.0
+    for _ in range(5):
+        rt.update([hand("Right", 0.40), hand("Left", 0.60)], t)
+        t += DT
+    # The dominant hand drops out and, in the same frame, the helper jumps most of the way
+    # toward where it was (a fast swipe, or the tracker re-detecting the hand).
+    left = hand("Left", 0.47)
+    r = rt.update([left], t)
+    assert r.helper is left and r.dominant is None
+    r = rt.update([hand("Left", 0.42)], t + DT)
+    assert r.dominant is None
+
+
+def test_helper_appearing_as_the_dominant_hand_leaves_stays_the_helper():
+    rt = RoleTracker("Right")
+    t = 0.0
+    for _ in range(5):
+        rt.update([hand("Right", 0.40)], t)
+        t += DT
+    left = hand("Left", 0.56)  # 1.4 hand sizes from where the right hand just was
+    r = rt.update([left], t)
+    assert r.helper is left and r.dominant is None
+
+
+def test_flickering_label_on_a_moving_hand_keeps_the_role():
+    rt = RoleTracker("Right")
+    t, x = 0.0, 0.3
+    for i in range(30):  # 0.5 hand sizes per frame is a fast cursor movement
+        x += 0.5 * 0.15 / (640 / 480)
+        h = hand("Left" if i in (10, 11, 20) else "Right", x)
+        assert rt.update([h], t).dominant is h
+        t += DT

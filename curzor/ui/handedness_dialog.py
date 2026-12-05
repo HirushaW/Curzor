@@ -1,4 +1,4 @@
-"""The "raise your right hand" check: are Curzor's left/right labels the right way round?"""
+"""Guided left/right calibration: "raise your right hand" (about three seconds)."""
 
 from __future__ import annotations
 
@@ -7,96 +7,109 @@ import time
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QProgressBar, QPushButton, QVBoxLayout
 
-from curzor.config import Settings
-from curzor.hand import HandFeatures
+from curzor.calibration import swap_from_labels
 from curzor.pipeline import FrameReport
-from curzor.roles import handedness_verdict
 
-SETTLE_S = 1.0
-SAMPLE_S = 1.5
+SETTLE_S = 1.0   # time to get the hand into place
+SAMPLE_S = 1.5   # time the label is sampled for
+
+INTRO = ("Curzor needs to know which of your hands is which.\n"
+         "Raise your RIGHT hand only, palm toward the camera, and keep your left hand out of view.\n"
+         "The cursor pauses while Curzor looks. Press Start when you are ready.")
 
 
 class HandednessDialog(QDialog):
-    swap_requested = Signal(bool)  # the new value for tracking.swap_handedness
+    finished_swap = Signal(bool)     # the new value for "swap left/right labels"
+    sampling_changed = Signal(bool)  # True while the hand is being looked at (the cursor is paused then)
 
-    def __init__(self, settings: Settings) -> None:
+    def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle("Curzor - check left and right hands")
-        self.settings = settings
-        self.text = QLabel("Show only your RIGHT hand to the camera, palm open, and press Start.\n"
-                           "Curzor checks that it calls this hand your right hand.")
+        self.setWindowTitle("Curzor - calibrate left/right hands")
+        self.text = QLabel(INTRO)
         self.text.setWordWrap(True)
         self.text.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.bar = QProgressBar()
         self.bar.setRange(0, 100)
         self.start_btn = QPushButton("Start")
         self.start_btn.clicked.connect(self.start)
-        self.fix_btn = QPushButton("Fix it")
-        self.fix_btn.setEnabled(False)
-        self.fix_btn.clicked.connect(self._fix)
-        close = QPushButton("Close")
-        close.clicked.connect(self.reject)
+        self.apply_btn = QPushButton("Apply")
+        self.apply_btn.setEnabled(False)
+        self.apply_btn.clicked.connect(self._apply)
+        cancel = QPushButton("Cancel")
+        cancel.clicked.connect(self.reject)
         row = QHBoxLayout()
         row.addWidget(self.start_btn)
         row.addStretch(1)
-        row.addWidget(self.fix_btn)
-        row.addWidget(close)
+        row.addWidget(self.apply_btn)
+        row.addWidget(cancel)
         lay = QVBoxLayout(self)
         lay.addWidget(self.text, 1)
         lay.addWidget(self.bar)
         lay.addLayout(row)
-        self.resize(460, 200)
+        self.resize(480, 220)
         self.sampling = False
         self.labels: list[str] = []
-        self.verdict: str | None = None
+        self.two_hand_frames = 0
+        self.result: bool | None = None
         self.step_start = 0.0
         self.timer = QTimer(self)
         self.timer.setInterval(50)
         self.timer.timeout.connect(self._tick)
-        self.finished.connect(lambda _r: self._stop())
+        self.finished.connect(lambda _r: self._end_sampling())
+
+    def _end_sampling(self) -> None:
+        if self.timer.isActive() or self.sampling:
+            self.timer.stop()
+            self.sampling = False
+            self.sampling_changed.emit(False)
 
     def start(self) -> None:
         self.labels = []
-        self.verdict = None
-        self.fix_btn.setEnabled(False)
+        self.two_hand_frames = 0
+        self.result = None
+        self.apply_btn.setEnabled(False)
         self.start_btn.setEnabled(False)
-        self.sampling = True
+        self.text.setText("Raise your RIGHT hand only and hold it still...")
         self.step_start = time.monotonic()
-        self.text.setText("Hold your right hand up, still...")
+        self.sampling = True
         self.timer.start()
-
-    def _stop(self) -> None:
-        self.timer.stop()
-        self.sampling = False
+        self.sampling_changed.emit(True)
 
     def add_report(self, r: FrameReport) -> None:
-        if not self.sampling or len(r.hands) != 1:  # only one hand may be in view
+        if not self.sampling or not r.hands:
             return
         elapsed = time.monotonic() - self.step_start
         if SETTLE_S <= elapsed <= SETTLE_S + SAMPLE_S:
-            t = self.settings.tracking
-            f = HandFeatures.from_observation(r.hands[0], self.settings.camera.mirror, t.swap_handedness)
-            self.labels.append(f.handedness)
+            if len(r.hands) == 1:
+                self.labels.append(r.hands[0].handedness)  # the model's own label, before any swap
+            else:
+                self.two_hand_frames += 1
 
     def _tick(self) -> None:
         elapsed = time.monotonic() - self.step_start
         self.bar.setValue(int(min(1.0, elapsed / (SETTLE_S + SAMPLE_S)) * 100))
         if elapsed < SETTLE_S + SAMPLE_S:
             return
-        self._stop()
-        self.verdict = handedness_verdict(self.labels, "Right")
+        self._end_sampling()
         self.start_btn.setText("Again")
         self.start_btn.setEnabled(True)
-        self.text.setText({
-            "retry": "Curzor could not see exactly one hand clearly. Try again with only your right hand in view.",
-            "ok": "All good: Curzor sees this as your right hand.",
-            "unsure": "Curzor was not sure (the labels kept changing). Try again with better light, "
-                      "your hand further from the edge of the picture.",
-            "swap": "Curzor had your hands the wrong way round. Press Fix it to swap left and right.",
-        }[self.verdict])
-        self.fix_btn.setEnabled(self.verdict == "swap")
+        self.result = swap_from_labels(self.labels, raised="Right")
+        if self.result is None:
+            if self.two_hand_frames > len(self.labels):
+                self.text.setText("Curzor saw two hands. Keep your left hand out of view and try again.")
+            else:
+                self.text.setText("Curzor could not see your right hand clearly. "
+                                  "Check the camera preview and try again.")
+            return
+        if self.result:
+            self.text.setText("Done. This camera shows your hands the other way round, so Curzor will swap "
+                              "the left/right labels.\nPress Apply to use it.")
+        else:
+            self.text.setText("Done. Curzor already tells your hands apart correctly, so no swap is needed.\n"
+                              "Press Apply to use it.")
+        self.apply_btn.setEnabled(True)
 
-    def _fix(self) -> None:
-        self.swap_requested.emit(not self.settings.tracking.swap_handedness)
-        self.fix_btn.setEnabled(False)
-        self.text.setText("Fixed. Press Again to check.")
+    def _apply(self) -> None:
+        if self.result is not None:
+            self.finished_swap.emit(self.result)
+        self.accept()

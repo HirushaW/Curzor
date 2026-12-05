@@ -34,17 +34,33 @@ class EngineStatus:
     pose: str
     pause_progress: float
     handedness: str
+    two_hands: bool = False      # two-hand mode is on
     helper_present: bool = False
-    helper_pose: str = Pose.NONE.value
-    cursor_wrist: tuple[float, float] | None = None  # mirror-corrected image coords, for the preview
-    helper_wrist: tuple[float, float] | None = None
+    dominant_index: int = -1     # position of each role's hand in this frame's observations
+    helper_index: int = -1
 
 
-def _wrist(h: HandFeatures | None) -> tuple[float, float] | None:
-    if h is None:
+def select_hand(hands: Sequence[HandFeatures], control_hand: str, previous: str | None) -> HandFeatures | None:
+    """Pick the hand that drives the cursor.
+
+    'right'/'left': only that hand (after any label swap). 'any': keep following the hand
+    with the same label as last frame if it's still there, else the most confident one.
+    """
+    if not hands:
         return None
-    x, y = h.norm_points[0]
-    return float(x), float(y)
+    if control_hand in ("right", "left"):
+        want = control_hand.capitalize()
+        matching = [h for h in hands if h.handedness == want]
+        return max(matching, key=lambda h: h.score) if matching else None
+    if previous is not None:
+        same = [h for h in hands if h.handedness == previous]
+        if same:
+            return max(same, key=lambda h: h.score)
+    return max(hands, key=lambda h: h.score)
+
+
+def _index_of(hands: Sequence[HandFeatures], hand: HandFeatures | None) -> int:
+    return next((i for i, h in enumerate(hands) if h is hand), -1)
 
 
 class Engine:
@@ -64,6 +80,7 @@ class Engine:
         self._dbl = system_double_click_ms
         self._on_mode_change = on_mode_change
         self._last_seen: float | None = None
+        self._last_label: str | None = None
         self._last_t = 0.0
         self._pending: Settings | None = None
         self._status = EngineStatus("cursor", "Cursor", "No hand", False, Pose.NONE.value, 0.0, "")
@@ -79,9 +96,9 @@ class Engine:
         self.settings = settings
         g = settings.gestures
         self.stabilizer = PoseStabilizer(g.confirm_frames)
-        self.helper_stabilizer = PoseStabilizer(g.confirm_frames)
-        self.roles = RoleTracker(settings.tracking.dominant_hand, g.confirm_frames)
         self.pause_gesture = PauseGesture(settings.pause)
+        tr = settings.tracking
+        self.roles = RoleTracker(tr.dominant_hand.capitalize(), g.hand_lost_ms / 1000.0) if tr.two_hands else None
         cursor = CursorMode(settings, self._double_click_ms(), self._cursor_pos)
         self.modes = ModeManager({"cursor": cursor}, initial=initial)
 
@@ -168,10 +185,15 @@ class Engine:
         s = self.settings
         self._last_t = t
         feats = [HandFeatures.from_observation(o, s.camera.mirror, s.tracking.swap_handedness) for o in observations]
-        roles = self.roles.update(feats)
-        hand, helper = roles.dominant, roles.helper
+        helper: HandFeatures | None = None
+        if self.roles is not None:
+            roles = self.roles.update(feats, t)
+            hand, helper = roles.dominant, roles.helper
+        else:
+            hand = select_hand(feats, s.tracking.control_hand, self._last_label)
         if hand is not None:
             self._last_seen = t
+            self._last_label = hand.handedness
         lost = hand is None and (self._last_seen is None or (t - self._last_seen) * 1000.0 >= s.gestures.hand_lost_ms)
 
         g = s.gestures
@@ -183,21 +205,15 @@ class Engine:
         else:
             pose = self.stabilizer.stable  # brief gap: keep the last confirmed pose
 
-        if helper is not None:
-            helper_pose = self.helper_stabilizer.update(
-                classify_pose(helper, g.extend_ratio, g.fold_ratio, s.pause.spread_min))
-        else:
-            self.helper_stabilizer.reset()
-            helper_pose = Pose.NONE
-
         if lost:
             self.pause_gesture.reset()
-            self.roles.reset()
+            self._last_label = None
         elif self.pause_gesture.update(hand, pose, t):
             self._toggle(t)
 
-        ctx = FrameContext(t=t, hand=hand, pose=pose, lost=lost, screen=self._screen(),
-                           helper=helper, helper_pose=helper_pose)
+        others = tuple(h for h in feats if h is not hand)
+        ctx = FrameContext(t=t, hand=hand, pose=pose, lost=lost, screen=self._screen(), other_hands=others,
+                           helper=helper)
         self._send(self.modes.current.update(ctx))
         if lost:
             self.sink.release_all()
@@ -214,10 +230,10 @@ class Engine:
             pose=pose.value,
             pause_progress=self.pause_gesture.progress(t),
             handedness=hand.handedness if hand is not None else "",
+            two_hands=self.roles is not None,
             helper_present=helper is not None,
-            helper_pose=helper_pose.value,
-            cursor_wrist=_wrist(hand),
-            helper_wrist=_wrist(helper),
+            dominant_index=_index_of(feats, hand),
+            helper_index=_index_of(feats, helper),
         )
         return self._status
 

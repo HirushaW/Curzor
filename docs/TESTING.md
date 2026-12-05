@@ -2,7 +2,7 @@
 
 ## Automated (runs in CI on every push)
 
-`python -m pytest` — 129 tests on any OS, plus 4 that run only on Windows:
+`python -m pytest` — 197 tests on any OS, plus 4 that run only on Windows:
 
 | Area | What is checked |
 |---|---|
@@ -17,6 +17,7 @@
 | Tracker | Real model loads, pinned SHA-256, repeated/backwards timestamps handled |
 | Pipeline | Threaded loop with a fake camera + real tracker; settings restart; camera error path |
 | UI | Every window built offscreen; every setting has an editor; edits apply and repair |
+| Two-hand mode (Phase B) | Role decisions (labels, flicker, same label twice, drop-outs, correction), helper hand never acts, drags survive the helper and are released when the dominant hand leaves, left/right calibration, 25 random two-hand sequences. Hands-on steps: [phase-b/two-hands.md](phase-b/two-hands.md) |
 
 The Windows CI job also: runs the Windows-only tests (real `SendInput` → `GetCursorPos` round trip, hotkey thread, single-instance mutex, screen metrics), builds the PyInstaller app, runs `Curzor.exe --self-test`, compiles `CurzorSetup.exe` with Inno Setup 7, **installs it silently, self-tests the installed copy, and uninstalls it**. The installer is uploaded as a build artifact.
 
@@ -44,14 +45,5 @@ These need the hands-on checklist below (plan milestone M5):
    Also drag a slider in the Settings window with Curzor itself: the drag must not let go while values change.
 10. Note the fps/latency shown in the HUD and CPU use in Task Manager.
 11. Uninstall from Settings → Apps.
-
-### Two hands (Phase B, turn on Settings → Tracking → *Track two hands*)
-
-1. Tray → **Check left and right hands…**: show only your right hand, press Start. It should say "All good" (or offer *Fix it*).
-2. Hold both hands up: the preview labels them CURSOR (right) and HELPER (left). The HUD shows "Helper: …".
-3. Pinch, fist and wave with the helper hand: the cursor must not move or click.
-4. Start a drag with your right hand, then raise and lower your left hand a few times: the drag must hold.
-5. Cross your hands slowly: the cursor stays with your right hand.
-6. Note fps in the HUD with both hands visible (target ≥ 20 fps) and CPU use.
 
 Report anything off together with `%APPDATA%\Curzor\curzor.log`.

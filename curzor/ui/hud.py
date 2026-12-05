@@ -11,6 +11,17 @@ from curzor.pipeline import FrameReport
 MARGIN = 16
 
 
+def hands_text(dominant: bool, helper: bool) -> str:
+    """Two-hand mode: which of the two hands Curzor sees right now."""
+    if dominant and helper:
+        return "2 hands"
+    if dominant:
+        return "dominant"
+    if helper:
+        return "helper only"
+    return "no hands"
+
+
 class Hud(QWidget):
     def __init__(self, corner: str = "bottom_right") -> None:
         super().__init__(
@@ -50,8 +61,8 @@ class Hud(QWidget):
         self.paused = r.status.mode == "paused"
         self.gesture = r.status.gesture if r.status.hand_present or self.paused else "No hand"
         self.detail = f"{r.fps:4.0f} fps   {r.latency_ms:3.0f} ms"
-        if r.status.helper_present:
-            self.detail += f"   Helper: {r.status.helper_pose}"
+        if r.status.two_hands:
+            self.detail += "   " + hands_text(r.status.hand_present, r.status.helper_present)
         self.progress = r.status.pause_progress
         self.update()
 

@@ -1,6 +1,8 @@
 # Capability Map: Curzor Phase B (gesture platform, v1.5)
 
-Status: approved by Hirusha on 4 Dec 2026 with all four assumptions as written. Test hardware not given yet: assume a laptop with a built-in webcam and no external monitor.
+Status: module 1 (two-hands) is built on the branch `claude/phase-b-two-hands` and waits for review
+and a hands-on test; see [two-hands.md](two-hands.md). The other modules are not started. The open
+questions at the end are still open.
 
 Phase B bundles several capabilities that can each be tested and shipped on their own, so each
 one below gets its own small spec, plan and PR, built in the order shown.

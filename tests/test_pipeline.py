@@ -54,7 +54,7 @@ def test_pipeline_runs_reports_and_stops(monkeypatch):
     p = pl.Pipeline(Settings(), engine, paths.model_path(), on_report, errors.append)
     p.start()
     assert got.wait(20), errors
-    p.apply_settings(Settings().with_value("tracking", "two_hands", True))  # forces a loop restart
+    p.apply_settings(Settings().with_value("tracking", "num_hands", 2))  # forces a loop restart
     n = len(reports)
     deadline = time.time() + 20
     while len(reports) < n + 5 and time.time() < deadline:
@@ -119,3 +119,45 @@ def test_start_after_timed_out_stop_does_not_revive_old_thread(monkeypatch):
     assert p.running
     p.stop()
     assert not errors
+
+
+def test_two_hand_mode_asks_the_tracker_for_two_hands_and_eco_for_one(monkeypatch):
+    import curzor.pipeline as pl
+    import curzor.tracker as tracker_module
+
+    asked = []
+    seen = threading.Event()
+
+    class FakeTracker:
+        def __init__(self, model_path, num_hands=1, **kwargs):
+            asked.append(num_hands)
+            seen.set()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return None
+
+        def detect(self, rgb, timestamp_ms):
+            return []
+
+    monkeypatch.setattr(pl, "Camera", FakeCamera)
+    monkeypatch.setattr(tracker_module, "HandTracker", FakeTracker)
+    errors = []
+    engine = Engine(Settings(), RecordingSink(), screen=lambda: Rect(0, 0, 800, 600))
+    p = pl.Pipeline(Settings(), engine, paths.model_path(), lambda r: None, errors.append)
+    p.start()
+    try:
+        for settings in (
+            Settings().with_value("tracking", "two_hands", True),
+            Settings().with_value("tracking", "two_hands", True).with_value("tracking", "eco_one_hand", True),
+        ):
+            assert seen.wait(10)
+            seen.clear()
+            p.apply_settings(settings)  # a tracking change restarts the loop with a new tracker
+        assert seen.wait(10)
+    finally:
+        p.stop()
+    assert asked == [1, 2, 1] and not errors
+    assert engine.roles is not None

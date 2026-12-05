@@ -29,8 +29,8 @@ class FrameContext:
     pose: Pose                     # confirmed (stabilised) pose of the controlling hand
     lost: bool                     # True once the hand has been missing for hand_lost_ms
     screen: Rect                   # virtual desktop rectangle in pixels
-    helper: HandFeatures | None = None  # the non-dominant hand, when two hands are tracked
-    helper_pose: Pose = Pose.NONE
+    other_hands: tuple[HandFeatures, ...] = field(default_factory=tuple)  # every non-controlling hand
+    helper: HandFeatures | None = None  # two-hand mode: the helper hand, if seen this frame
 
 
 class Mode(ABC):

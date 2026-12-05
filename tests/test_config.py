@@ -77,22 +77,18 @@ def test_with_value_rejects_bad_type():
         Settings().with_value("cursor", "mapping", "warp")
 
 
-def test_two_hand_defaults():
-    s = Settings()
-    assert s.tracking.two_hands is False
-    assert s.tracking.dominant_hand == "right"
-
-
-def test_old_num_hands_and_control_hand_migrate():
-    s = Settings.from_dict({"tracking": {"num_hands": 2, "control_hand": "left"}})
-    assert s.tracking.two_hands is True and s.tracking.dominant_hand == "left"
-    s = Settings.from_dict({"tracking": {"num_hands": 1, "control_hand": "any"}})
-    assert s.tracking.two_hands is False and s.tracking.dominant_hand == "right"
-    s = Settings.from_dict({"tracking": {"control_hand": "right"}})
-    assert s.tracking.dominant_hand == "right"
-
-
-def test_new_keys_win_over_old_ones():
-    s = Settings.from_dict({"tracking": {"num_hands": 2, "two_hands": False, "control_hand": "left",
-                                         "dominant_hand": "right"}})
-    assert s.tracking.two_hands is False and s.tracking.dominant_hand == "right"
+def test_two_hand_settings_default_off_and_old_files_still_load(tmp_path):
+    t = Settings().tracking
+    assert (t.two_hands, t.dominant_hand, t.eco_one_hand) == (False, "right", False)
+    # A v1.0 settings file has none of the new keys: it loads unchanged, with the new defaults.
+    old = Settings().to_dict()
+    for key in ("two_hands", "dominant_hand", "eco_one_hand"):
+        del old["tracking"][key]
+    old["tracking"]["control_hand"] = "left"
+    s = Settings.from_dict(old)
+    assert s.tracking.control_hand == "left" and s.tracking.two_hands is False
+    s = Settings.from_dict({"tracking": {"two_hands": True, "dominant_hand": "both", "eco_one_hand": 1}})
+    assert s.tracking.two_hands and s.tracking.dominant_hand == "right" and s.tracking.eco_one_hand
+    p = tmp_path / "settings.json"
+    save_settings(s, p)
+    assert load_settings(p) == s

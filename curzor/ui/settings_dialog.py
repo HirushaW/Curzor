@@ -228,7 +228,8 @@ class SettingsDialog(QDialog):
             btn.clicked.connect(self.calibrate_requested.emit)
             form.addRow("", btn)
         if group == "tracking":
-            btn = QPushButton("Check left and right hands...")
+            btn = QPushButton("Calibrate left/right hands...")
+            btn.setToolTip("Raise your right hand: Curzor checks whether it mixes up left and right.")
             btn.clicked.connect(self.handedness_requested.emit)
             form.addRow("", btn)
         scroll = QScrollArea()
