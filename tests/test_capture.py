@@ -78,3 +78,15 @@ def test_media_foundation_is_tried_first_and_opens_fast():
     env["OPENCV_VIDEOIO_MSMF_ENABLE_HW_TRANSFORMS"] = "1"  # a value the user set is kept
     out = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, check=True)
     assert out.stdout.strip() == "1"
+
+
+def test_windows_file_version_matches_the_app_version():
+    from pathlib import Path
+
+    import curzor
+
+    text = (Path(__file__).parent.parent / "packaging" / "version_info.txt").read_text(encoding="utf-8")
+    v = curzor.__version__
+    tup = "(" + ", ".join(v.split(".") + ["0"]) + ")"
+    assert f"filevers={tup}" in text and f"prodvers={tup}" in text
+    assert f"'FileVersion', '{v}'" in text and f"'ProductVersion', '{v}'" in text
