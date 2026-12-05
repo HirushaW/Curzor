@@ -73,7 +73,7 @@ class Hud(QWidget):
         for who, finger in (("Cursor hand", r.status.dominant_pinch), ("Helper", r.status.helper_pinch)):
             if finger:
                 self.detail += f"   {who}: {finger} pinch"
-        self.progress = r.status.pause_progress
+        self.progress = max(r.status.pause_progress, r.status.menu_progress)
         self.update()
 
     def show_message(self, mode: str, text: str) -> None:

@@ -143,6 +143,10 @@ class GestureSettings:
     motion_gestures: bool = setting(False, label="Swipes and knob (helper hand)",
                                     help="Two-hand mode: swipe the helper hand, or turn it as a fist like a dial, "
                                          "so these can be bound to commands.")
+    mode_menu: bool = setting(False, label="Mode menu (helper hand)",
+                              help="Two-hand mode: hold the helper hand open and still to open the mode menu, "
+                                   "move it toward a mode and make a fist to choose.")
+    mode_menu_hold_ms: int = setting(600, label="Mode menu hold time", min=300, max=2000, step=50, unit="ms")
     finger_pinches: bool = setting(False, label="Finger pinches for commands",
                                    help="Recognise thumb pinches to each finger, on both hands, so they can be "
                                         "bound to commands. Index and middle on the cursor hand stay click and right click.")
