@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 
 from curzor.actions import Action
 from curzor.cursor.mapper import Rect
+from curzor.gestures.finger_pinch import FingerEvent
 from curzor.gestures.pose import Pose
 from curzor.hand import HandFeatures
 
@@ -32,6 +33,7 @@ class FrameContext:
     other_hands: tuple[HandFeatures, ...] = field(default_factory=tuple)  # every non-controlling hand
     helper: HandFeatures | None = None  # two-hand mode: the helper hand, if seen this frame
     helper_pose: Pose = Pose.NONE       # its confirmed (stabilised) pose, for the mode menu and commands
+    events: tuple[FingerEvent, ...] = ()  # finger-pinch events of this frame (both roles)
 
 
 class Mode(ABC):

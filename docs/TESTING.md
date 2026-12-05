@@ -46,4 +46,12 @@ These need the hands-on checklist below (plan milestone M5):
 10. Note the fps/latency shown in the HUD and CPU use in Task Manager.
 11. Uninstall from Settings → Apps.
 
+### Finger pinches (Phase B, Settings → Gestures → *Finger pinches for commands*)
+
+1. Turn on two-hand mode and finger pinches, then open the camera preview.
+2. On each hand, pinch the thumb to the index, middle, ring and little finger, 10 times each. The
+   preview shows "… pinch: ring" and so on. Count misses and wrong fingers (target ≥ 95 % right).
+3. Cursor hand ring and little-finger pinches must never click or right-click.
+4. Hold a helper pinch, then pause with Ctrl+Alt+H: the pinch display clears.
+
 Report anything off together with `%APPDATA%\Curzor\curzor.log`.

@@ -47,8 +47,8 @@ def make_hand(
     score: float = 0.95,
     pinch_gap: float = 0.05,
 ) -> HandObservation:
-    """pose: relaxed | open | fist | two | point | pinch_index | pinch_middle | fist_thumb_over |
-    point_thumb_on_middle.
+    """pose: relaxed | open | fist | two | point | pinch_index | pinch_middle | pinch_ring |
+    pinch_pinky | fist_thumb_over | point_thumb_on_middle.
 
     x, y: wrist position (image-normalised). size: wrist-to-middle-knuckle length in image heights.
     pinch_gap: thumb-to-fingertip distance for the pinch poses, in palm units.
@@ -63,7 +63,7 @@ def make_hand(
         ext = {"index": True, "middle": True, "ring": False, "pinky": False}
     elif pose in ("point", "point_thumb_on_middle"):
         ext = {"index": True, "middle": False, "ring": False, "pinky": False}
-    elif pose not in ("relaxed", "pinch_index", "pinch_middle"):
+    elif pose not in ("relaxed", "pinch_index", "pinch_middle", "pinch_ring", "pinch_pinky"):
         raise ValueError(pose)
 
     pts: dict[int, tuple[float, float]] = {LM.WRIST: (0.0, 0.0)}
@@ -72,8 +72,8 @@ def make_hand(
             pts[idx] = p
     # Thumb, extended out to the side.
     thumb = [(-0.25, -0.2), (-0.5, -0.4), (-0.7, -0.55), (-0.85, -0.7)]
-    if pose in ("pinch_index", "pinch_middle"):
-        target = pts[LM.INDEX_TIP if pose == "pinch_index" else LM.MIDDLE_TIP]
+    if pose.startswith("pinch_"):
+        target = pts[_JOINTS[pose[len("pinch_"):]][3]]
         thumb[3] = (target[0] - pinch_gap, target[1])
         thumb[2] = ((thumb[1][0] + thumb[3][0]) / 2, (thumb[1][1] + thumb[3][1]) / 2)
     elif pose == "point_thumb_on_middle":

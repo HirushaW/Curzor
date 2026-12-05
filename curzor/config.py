@@ -140,6 +140,9 @@ class GestureSettings:
     extend_ratio: float = setting(1.15, label="Finger counts as straight above", min=1.0, max=1.6, step=0.01,
                                   help="Fingertip-to-wrist divided by middle-joint-to-wrist distance.")
     fold_ratio: float = setting(1.0, label="Finger counts as folded below", min=0.6, max=1.3, step=0.01)
+    finger_pinches: bool = setting(False, label="Finger pinches for commands",
+                                   help="Recognise thumb pinches to each finger, on both hands, so they can be "
+                                        "bound to commands. Index and middle on the cursor hand stay click and right click.")
     pinch_min_reach: float = setting(0.5, label="Pinch needs fingertip away from palm", min=0.0, max=1.2, step=0.05,
                                      help="Blocks false clicks when the thumb rests on a curled finger "
                                           "(fingertip-to-palm-centre divided by hand size).")

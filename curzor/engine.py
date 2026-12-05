@@ -16,6 +16,7 @@ from curzor.actions import Action, GuardedSink, InputSink
 from curzor.config import Settings
 from curzor.cursor.mapper import Rect
 from curzor.cursor_mode import CursorMode
+from curzor.gestures.finger_pinch import FingerEvent, FingerPinches
 from curzor.gestures.pause import PauseGesture
 from curzor.gestures.pose import Pose, PoseStabilizer, classify_pose
 from curzor.hand import HandFeatures, HandObservation
@@ -37,6 +38,8 @@ class EngineStatus:
     two_hands: bool = False      # two-hand mode is on
     helper_present: bool = False
     helper_pose: str = Pose.NONE.value
+    dominant_pinch: str = ""  # finger-pinches: the finger each hand is pinching, "" if none
+    helper_pinch: str = ""
     dominant_index: int = -1     # position of each role's hand in this frame's observations
     helper_index: int = -1
 
@@ -98,6 +101,10 @@ class Engine:
         g = settings.gestures
         self.stabilizer = PoseStabilizer(g.confirm_frames)
         self.helper_stabilizer = PoseStabilizer(g.confirm_frames)
+        self.pinches = ({"dominant": FingerPinches("dominant", g), "helper": FingerPinches("helper", g)}
+                        if g.finger_pinches else {})
+        self._queued_events: list[FingerEvent] = []
+        self.last_events: tuple[FingerEvent, ...] = ()
         self.pause_gesture = PauseGesture(settings.pause)
         tr = settings.tracking
         self.roles = RoleTracker(tr.dominant_hand.capitalize(), g.hand_lost_ms / 1000.0) if tr.two_hands else None
@@ -130,8 +137,16 @@ class Engine:
         resume_to = self.modes.resume_to
         self._send(self.modes.current.exit(self._last_t))
         self.sink.release_all()
+        cancelled = self._cancel_pinches()
         self._build(settings, initial=name)
+        self._queued_events = cancelled  # delivered with the next frame
         self.modes.resume_to = resume_to
+
+    def _cancel_pinches(self) -> list[FingerEvent]:
+        out: list[FingerEvent] = []
+        for fp in getattr(self, "pinches", {}).values():
+            out += fp.cancel()
+        return out
 
     def set_paused(self, paused: bool, t: float | None = None) -> None:
         with self._lock:
@@ -154,6 +169,10 @@ class Engine:
                 self._send(self.modes.current.exit(self._last_t))
             finally:
                 self.sink.release_all()
+                ended = self._queued_events + self._cancel_pinches()
+                self._queued_events = []
+                if ended:  # nothing more will be processed: report them now
+                    self.last_events = tuple(ended)
                 if self._pending is not None:
                     self._rebuild(self._pending)  # nothing is held now, so apply it
 
@@ -163,6 +182,7 @@ class Engine:
         self.sink.release_all()
         self.stabilizer.reset()
         self.helper_stabilizer.reset()
+        self._queued_events += self._cancel_pinches()  # a pinch held across a pause never completes as a tap
         log.info("Mode -> %s", self.modes.current_name)
         if self._on_mode_change is not None:
             try:
@@ -215,6 +235,13 @@ class Engine:
             self.helper_stabilizer.reset()
             helper_pose = Pose.NONE
 
+        events = self._queued_events
+        self._queued_events = []
+        if self.pinches and not self.modes.paused:
+            events += self.pinches["dominant"].update(hand, t)
+            events += self.pinches["helper"].update(helper, t)
+        self.last_events = tuple(events)
+
         if lost:
             self.pause_gesture.reset()
             self._last_label = None
@@ -223,7 +250,7 @@ class Engine:
 
         others = tuple(h for h in feats if h is not hand)
         ctx = FrameContext(t=t, hand=hand, pose=pose, lost=lost, screen=self._screen(), other_hands=others,
-                           helper=helper, helper_pose=helper_pose)
+                           helper=helper, helper_pose=helper_pose, events=self.last_events)
         self._send(self.modes.current.update(ctx))
         if lost:
             self.sink.release_all()
@@ -243,6 +270,8 @@ class Engine:
             two_hands=self.roles is not None,
             helper_present=helper is not None,
             helper_pose=helper_pose.value,
+            dominant_pinch=self.pinches["dominant"].held or "" if self.pinches else "",
+            helper_pinch=self.pinches["helper"].held or "" if self.pinches else "",
             dominant_index=_index_of(feats, hand),
             helper_index=_index_of(feats, helper),
         )

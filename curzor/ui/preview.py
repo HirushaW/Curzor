@@ -43,6 +43,8 @@ class PreviewWindow(QWidget):
         self.info.setText(
             f"Mode: {s.mode_title}   Gesture: {s.gesture}   Pose: {s.pose}   Hand: {s.handedness or '-'}   "
             + (f"Helper: {'yes' if s.helper_present else '-'}   " if s.two_hands else "")
+            + "".join(f"{who} pinch: {finger}   " for who, finger in
+                      (("Cursor-hand", s.dominant_pinch), ("Helper", s.helper_pinch)) if finger)
             + f"{r.fps:.0f} fps   {r.latency_ms:.0f} ms")
         if r.frame is None or not self.isVisible():
             return
