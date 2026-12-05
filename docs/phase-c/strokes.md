@@ -22,7 +22,9 @@ command per shape. Pure Python and numpy; sends no input.
    read as a circle 59 % of the time). Users add
    their own (for example letters) later, with several samples per shape.
 5. Templates are stored in `shapes.json` (name → list of samples, each a list of [x, y]), loaded
-   robustly: bad samples are dropped, at most 50 shapes × 20 samples × 256 points.
+   robustly: bad samples are dropped, at most 50 shapes × 20 samples × 256 points. Names follow the
+   taught-pose rule (1–30 lower-case letters, digits, `_`, `-`), because they become `draw.<name>`
+   triggers, and can't reuse a built-in name.
 
 ## Success criteria (automated)
 1. Each built-in shape, redrawn with noise (2 % jitter), rotated up to ±15°, scaled, moved and drawn
