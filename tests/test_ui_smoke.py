@@ -285,7 +285,7 @@ def test_bindings_dialog_edits_adds_removes_and_saves(app):
     rows = b.profiles[DEFAULT]
     assert rows[0] == Binding("helper.pinch.index.tap", "keys", "ctrl+shift+t")
     assert Binding("dominant.pinch.ring.hold", "window.close") in rows
-    assert all(r.trigger != "helper.swipe_down" for r in rows)  # the removed row
+    assert all(r.trigger != "draw.triangle" for r in rows)  # the removed (last) row
     assert b.profiles["Presenter"] == default_bindings().profiles["Presenter"]  # untouched
     assert b.apps == {"powerpnt.exe": "Presenter"}
 
@@ -386,7 +386,7 @@ def test_controller_mode_submenu_and_overlay(app, tmp_path):
     from curzor.ui.controller import Controller
 
     c = Controller(app, Settings(), tmp_path / "settings.json", paths.model_path(), dry_run=True)
-    assert [a.text() for a in c.mode_actions.values()] == ["Cursor", "Presenter"]
+    assert [a.text() for a in c.mode_actions.values()] == ["Cursor", "Presenter", "Draw"]
     c.mode_actions["presenter"].trigger()
     assert c.engine.modes.current_name == "presenter"
     c._on_mode_changed("presenter")
@@ -431,4 +431,45 @@ def test_taught_poses_load_and_appear_in_bindings_editor(app, tmp_path):
     items = [box.itemData(i) for i in range(box.count())]
     assert "helper.pose.rock" in items and "dominant.pose.rock" in items
     assert box.currentData() == "helper.pose.gone"  # a binding for a deleted pose still shows as it is
+    c.shutdown()
+
+
+
+# ------------------------------------------------------------------ Draw mode (Phase C)
+def test_draw_pad_hud_and_shapes_in_editor(app, tmp_path):
+    from curzor import paths
+    from curzor.gestures.strokes import save_shapes
+    from curzor.ui.controller import Controller
+    from curzor.ui.draw_pad import DrawPad
+    from curzor.ui.hud import Hud
+
+    pad = DrawPad()
+    pad.show_stroke([])
+    assert not pad.isVisible()
+    pad.show_stroke([(0.0, 0.0), (1.0, 0.5), (0.5, 1.0)])
+    assert pad.isVisible() and len(pad.points) == 3
+    pad.grab()
+    pad.show_stroke([])
+    assert not pad.isVisible()
+
+    hud = Hud()
+    st = EngineStatus("draw", "Draw", "Pinch to draw", True, "other", 0.0, "Right", last_shape="Drew: circle")
+    hud.show_report(FrameReport(status=st, fps=30.0, latency_ms=40.0))
+    assert hud.gesture == "Drew: circle"
+
+    ell = [[0, i / 10] for i in range(11)] + [[i / 10, 1] for i in range(1, 8)]
+    save_shapes({"ell": [ell]}, tmp_path / "shapes.json")
+    c = Controller(app, Settings(), tmp_path / "settings.json", paths.model_path(), dry_run=True)
+    names = {n for n, _ in c.engine._shapes.templates}
+    assert "ell" in names and "circle" in names
+    c.show_bindings()
+    box = c.bindings_dialog.table.cellWidget(0, 0)
+    items = [box.itemData(i) for i in range(box.count())]
+    assert "draw.ell" in items and "draw.circle" in items
+    c.engine.set_mode("draw")
+    st = EngineStatus("draw", "Draw", "Drawing", True, "other", 0.0, "Right", stroke=((0.0, 0.0), (1.0, 1.0)))
+    c._on_report(FrameReport(status=st, fps=30.0, latency_ms=40.0))
+    assert c.draw_pad.isVisible()
+    c._on_report(report(False))
+    assert not c.draw_pad.isVisible()
     c.shutdown()

@@ -2,7 +2,7 @@
 
 Open: helper hand OPEN and nearly still for hold_ms (the pause gesture's test, on the helper).
 Choose: move the palm MENU_SELECT_DISTANCE hand sizes up / right / down / left of where the menu
-opened to highlight an item, then make a fist. A fist with nothing highlighted, Cancel, losing the
+opened to highlight an item, then make a fist. A fist with nothing highlighted (cancel), losing the
 helper hand or MENU_TIMEOUT_S close the menu without a change. Sends no input itself.
 """
 
@@ -15,8 +15,8 @@ from curzor.hand import HandFeatures
 
 MENU_SELECT_DISTANCE = 0.8  # hand sizes
 MENU_TIMEOUT_S = 4.0
-ITEMS = {"up": "cursor", "right": "presenter", "down": "pause", "left": "cancel"}
-ITEM_TITLES = {"cursor": "Cursor", "presenter": "Presenter", "pause": "Pause", "cancel": "Cancel"}
+ITEMS = {"up": "cursor", "right": "presenter", "down": "pause", "left": "draw"}
+ITEM_TITLES = {"cursor": "Cursor", "presenter": "Presenter", "pause": "Pause", "draw": "Draw"}
 
 
 class ModeMenu:
@@ -40,7 +40,7 @@ class ModeMenu:
         self.open, self.highlight, self._origin = False, "", None
 
     def update(self, helper: HandFeatures | None, pose: Pose, t: float) -> str | None:
-        """Returns the chosen item ("cursor", "presenter" or "pause") on the frame it is chosen."""
+        """Returns the chosen item ("cursor", "presenter", "draw" or "pause") on the frame it is chosen."""
         if helper is None:
             self.close()
             self._opener.update(None, Pose.NONE, t)
@@ -69,5 +69,5 @@ class ModeMenu:
         if pose == Pose.FIST:
             choice = self.highlight
             self.close()  # blocking stays on until the fist opens
-            return choice if choice in ("cursor", "presenter", "pause") else None
+            return choice or None
         return None

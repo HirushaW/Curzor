@@ -13,6 +13,7 @@ from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 from curzor import __version__
 from curzor.actions import InputSink, RecordingSink
 from curzor.bindings import ROLES, BindingSet, Dispatcher, load_bindings, save_bindings
+from curzor.gestures.strokes import Recognizer, load_shapes
 from curzor.gestures.taught import PoseLibrary, load_poses
 from curzor.calibration import apply_region, apply_swap
 from curzor.config import Settings, save_settings
@@ -21,6 +22,7 @@ from curzor.engine import Engine
 from curzor.pipeline import FrameReport, Pipeline
 from curzor.ui.bindings_dialog import BindingsDialog
 from curzor.ui.calibration_dialog import CalibrationDialog
+from curzor.ui.draw_pad import DrawPad
 from curzor.ui.handedness_dialog import HandednessDialog
 from curzor.ui.hud import Hud
 from curzor.ui.icons import make_icon
@@ -31,7 +33,7 @@ from curzor.ui.settings_dialog import SettingsDialog
 log = logging.getLogger(__name__)
 IS_WINDOWS = sys.platform == "win32"
 HOTKEY_TEXT = "Ctrl+Alt+H"
-MODE_TITLES = {"cursor": "Cursor", "presenter": "Presenter", "paused": "Paused"}
+MODE_TITLES = {"cursor": "Cursor", "presenter": "Presenter", "draw": "Draw", "paused": "Paused"}
 
 
 class Bridge(QObject):
@@ -72,6 +74,8 @@ class Controller(QObject):
         bindings = load_bindings(self.bindings_path)
         self.poses_path = settings_path.with_name("poses.json")
         poses = PoseLibrary(load_poses(self.poses_path))
+        self.shapes_path = settings_path.with_name("shapes.json")
+        shapes = Recognizer(load_shapes(self.shapes_path))
         sink: InputSink
         if IS_WINDOWS:
             from curzor.platform_win import win32
@@ -88,7 +92,7 @@ class Controller(QObject):
 
         self.engine = Engine(settings, sink, screen=screen, cursor_pos=cursor_pos, system_double_click_ms=dbl,
                              on_mode_change=self.bridge.mode_changed.emit, dispatcher=dispatcher,
-                             poses=poses)
+                             poses=poses, shapes=shapes)
         self.pipeline = Pipeline(settings, self.engine, model_path, on_report=self.bridge.report.emit,
                                  on_error=self.bridge.error.emit)
         self.bridge.report.connect(self._on_report)
@@ -98,6 +102,7 @@ class Controller(QObject):
 
         self.hud = Hud(settings.ui.hud_corner)
         self.menu_overlay = ModeMenuOverlay()
+        self.draw_pad = DrawPad()
         self.preview: PreviewWindow | None = None
         self.settings_dialog: SettingsDialog | None = None
         self.calibration: CalibrationDialog | None = None
@@ -187,6 +192,7 @@ class Controller(QObject):
         if self.handedness is not None and self.handedness.isVisible():
             self.handedness.add_report(r)
         self.menu_overlay.show_state(r.status.menu_open, r.status.menu_highlight)
+        self.draw_pad.show_stroke(r.status.stroke)
         self.status_action.setText(f"{r.status.mode_title}: {r.status.gesture}  ({r.fps:.0f} fps)")
 
     def _on_error(self, message: str) -> None:
@@ -292,7 +298,9 @@ class Controller(QObject):
         self.bindings_dialog.activateWindow()
 
     def _extra_triggers(self) -> tuple[str, ...]:
-        return tuple(f"{role}.pose.{name}" for name in self.engine._poses.samples for role in ROLES)
+        poses = tuple(f"{role}.pose.{name}" for name in self.engine._poses.samples for role in ROLES)
+        shapes = tuple(dict.fromkeys(f"draw.{name}" for name, _ in self.engine._shapes.templates))
+        return poses + shapes
 
     def apply_bindings(self, bindings: BindingSet) -> None:
         self.engine.set_bindings(bindings)
@@ -319,9 +327,10 @@ class Controller(QObject):
             "Move: open hand. Click: thumb + index pinch. Drag: hold the pinch. Right click: thumb + middle pinch. "
             "Scroll: index + middle up, move hand. Clutch: fist. Pause: hold an open, spread hand still, "
             f"or press {HOTKEY_TEXT}.\n\n"
-            "Two-hand mode: hold your other hand open and still for the mode menu (Cursor, Presenter, Pause); "
+            "Two-hand mode: hold your other hand open and still for the mode menu (Cursor, Presenter, Draw, Pause); "
             "move it toward a mode and make a fist. In Presenter mode, thumb + index is next slide and "
-            "thumb + middle is previous slide.\n\n"
+            "thumb + middle is previous slide. In Draw mode, pinch and draw a shape (circle, check, zigzag, "
+            "square, triangle) to run its command.\n\n"
             "Windows does not let Curzor control windows that run as administrator.")
 
     def apply_settings(self, settings: Settings) -> None:
@@ -353,4 +362,5 @@ class Controller(QObject):
                 self._save_timer.stop()
                 self._save()
             self.menu_overlay.hide()
+            self.draw_pad.hide()
             self.tray.hide()

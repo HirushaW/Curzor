@@ -2,7 +2,7 @@
 
 ## Automated (runs in CI on every push)
 
-`python -m pytest` — 427 tests on any OS, plus 4 that run only on Windows:
+`python -m pytest` — 436 tests on any OS, plus 4 that run only on Windows:
 
 | Area | What is checked |
 |---|---|
@@ -23,6 +23,7 @@
 | Mode menu and Presenter (Phase B) | Menu opens only for a still, open helper hand and never while paused; each direction + fist chooses; cancel, centre, timeout, hand loss and pause change nothing; helper events and bindings are dropped while it is open; the choosing fist never becomes knob steps; Presenter pinches are slide keys and never mouse buttons, Presenter profile in any app; 20 random sequences |
 | Shapes (Phase C) | Each built-in shape redrawn 200 times with jitter, ±15° lean, any size, either direction: ≥ 95 % right; random scribbles and straight lines rejected; resampling; user shapes; damaged shape files |
 | Taught poses (Phase C) | Features don't change with position, size or turn; taught poses recognised ≥ 95 % and other hands rejected ≥ 95 % (noisy synthetic hands); 3-of-5 neighbour rule; one event per hold; nothing while paused or with the setting off; similarity warnings; hostile `poses.json` |
+| Draw mode (Phase C) | Circle and square strokes drawn with the pinch run their bindings once; scribbles say "Not recognised"; tiny and overlong strokes are dropped; hand loss and pause drop the stroke; no mouse action ever; menu left = Draw |
 
 The Windows CI job also: runs the Windows-only tests (real `SendInput` → `GetCursorPos` round trip, hotkey thread, single-instance mutex, screen metrics), builds the PyInstaller app, runs `Curzor.exe --self-test`, compiles `CurzorSetup.exe` with Inno Setup 7, **installs it silently, self-tests the installed copy, and uninstalls it**. The installer is uploaded as a build artifact.
 
@@ -90,5 +91,13 @@ With two-hand mode, finger pinches and swipes on (the Default profile is already
    volume must not change.
 4. Open the menu and wait 4 s, or drop the hand: it closes and nothing changes.
 5. Count how often the menu opens when you didn't mean it to over 10 minutes of normal use (target: none).
+
+### Draw mode (Phase C)
+
+1. Choose *Draw* from the mode menu (helper hand left, fist) or the tray.
+2. Pinch thumb and index and draw a circle the size of your hand, then open the pinch: the
+   screenshot tool opens and the HUD says "Drew: circle". The pad at the bottom shows the stroke.
+3. Draw a check, zigzag, square and triangle, 10 times each, and count misses (target ≥ 90 %).
+4. Scribble: the HUD says "Not recognised" and nothing happens.
 
 Report anything off together with `%APPDATA%\Curzor\curzor.log`.

@@ -72,5 +72,5 @@ class ModeMenuOverlay(QWidget):
         f.setBold(False)
         f.setPointSizeF(8.5)
         p.setFont(f)
-        p.drawText(QRectF(0, SIZE - 22, SIZE, 20), Qt.AlignmentFlag.AlignCenter, "Move your hand, make a fist to choose")
+        p.drawText(QRectF(0, SIZE - 22, SIZE, 20), Qt.AlignmentFlag.AlignCenter, "Move toward a mode and make a fist (fist here = cancel)")
         p.end()

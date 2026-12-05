@@ -61,6 +61,8 @@ class Hud(QWidget):
         self.mode = r.status.mode_title
         self.paused = r.status.mode == "paused"
         self.gesture = r.status.gesture if r.status.hand_present or self.paused else "No hand"
+        if r.status.last_shape:
+            self.gesture = r.status.last_shape
         if r.status.command_prompt:
             self.gesture = r.status.command_prompt  # "Repeat to close window": the user must see this
         self.detail = f"{r.fps:4.0f} fps   {r.latency_ms:3.0f} ms"
