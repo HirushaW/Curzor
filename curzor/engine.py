@@ -56,6 +56,8 @@ class EngineStatus:
     menu_progress: float = 0.0
     last_shape: str = ""         # Draw mode: "Drew: circle" / "Not recognised", for 1.5 s
     stroke: tuple[tuple[float, float], ...] = ()  # Draw mode: the stroke being drawn, for the pad
+    captured_id: int = 0         # shape recording: number of strokes captured so far, and the last one
+    captured_stroke: tuple[tuple[float, float], ...] = ()
     dominant_index: int = -1     # position of each role's hand in this frame's observations
     helper_index: int = -1
 
@@ -201,6 +203,13 @@ class Engine:
             draw = self.modes.modes.get("draw")
             if isinstance(draw, DrawMode):
                 draw.recognizer = shapes
+
+    def capture_strokes(self, on: bool) -> None:
+        """Shape recording: Draw mode keeps finished strokes (status.captured_*) and runs nothing."""
+        with self._lock:
+            draw = self.modes.modes.get("draw")
+            if isinstance(draw, DrawMode):
+                draw.capture_only = on
 
     def set_mode(self, name: str, t: float | None = None) -> None:
         """Switch to a mode by name (tray menu). Choosing a mode while paused also resumes."""
@@ -382,6 +391,8 @@ class Engine:
             profile=self.dispatcher.profile_name if self.dispatcher is not None else "",
             last_shape=mode.shown_result(t) if isinstance(mode, DrawMode) else "",
             stroke=tuple(mode.stroke[::2]) if isinstance(mode, DrawMode) else (),
+            captured_id=self.modes.modes["draw"].captured[0],
+            captured_stroke=self.modes.modes["draw"].captured[1],
             menu_open=menu_open and self.menu is not None and self.menu.open,
             menu_highlight=self.menu.highlight if self.menu is not None else "",
             menu_progress=self.menu.progress(t) if self.menu is not None and not self.modes.paused else 0.0,

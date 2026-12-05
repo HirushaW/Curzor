@@ -13,8 +13,8 @@ from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 from curzor import __version__
 from curzor.actions import InputSink, RecordingSink
 from curzor.bindings import ROLES, BindingSet, Dispatcher, load_bindings, save_bindings
-from curzor.gestures.strokes import Recognizer, load_shapes
-from curzor.gestures.taught import PoseLibrary, load_poses
+from curzor.gestures.strokes import BUILTIN_SHAPES, Recognizer, builtin_templates, load_shapes, save_shapes
+from curzor.gestures.taught import PoseLibrary, load_poses, save_poses
 from curzor.calibration import apply_region, apply_swap
 from curzor.config import Settings, save_settings
 from curzor.cursor.mapper import Rect
@@ -29,6 +29,7 @@ from curzor.ui.icons import make_icon
 from curzor.ui.mode_menu_overlay import ModeMenuOverlay
 from curzor.ui.preview import PreviewWindow
 from curzor.ui.settings_dialog import SettingsDialog
+from curzor.ui.teach_dialog import TeachDialog
 
 log = logging.getLogger(__name__)
 IS_WINDOWS = sys.platform == "win32"
@@ -75,7 +76,9 @@ class Controller(QObject):
         self.poses_path = settings_path.with_name("poses.json")
         poses = PoseLibrary(load_poses(self.poses_path))
         self.shapes_path = settings_path.with_name("shapes.json")
-        shapes = Recognizer(load_shapes(self.shapes_path))
+        all_shapes = load_shapes(self.shapes_path)
+        self.user_shapes = {n: s for n, s in all_shapes.items() if n not in BUILTIN_SHAPES}
+        shapes = Recognizer(all_shapes)
         sink: InputSink
         if IS_WINDOWS:
             from curzor.platform_win import win32
@@ -108,6 +111,8 @@ class Controller(QObject):
         self.calibration: CalibrationDialog | None = None
         self.handedness: HandednessDialog | None = None
         self.bindings_dialog: BindingsDialog | None = None
+        self.teach_dialog: TeachDialog | None = None
+        self._mode_before_capture: str | None = None
         self._paused_before_calibration: bool | None = None
         self._save_timer = QTimer(self)
         self._save_timer.setSingleShot(True)
@@ -149,6 +154,7 @@ class Controller(QObject):
         menu.addAction("Calibrate active region...", self.show_calibration)
         menu.addAction("Calibrate left/right hands...", self.show_handedness)
         menu.addAction("Gesture bindings...", self.show_bindings)
+        menu.addAction("Teach gestures...", self.show_teach)
         menu.addSeparator()
         menu.addAction("About Curzor", self.show_about)
         menu.addAction("Quit", self.app.quit)
@@ -191,6 +197,8 @@ class Controller(QObject):
             self.calibration.add_report(r)
         if self.handedness is not None and self.handedness.isVisible():
             self.handedness.add_report(r)
+        if self.teach_dialog is not None and self.teach_dialog.isVisible():
+            self.teach_dialog.add_report(r)
         self.menu_overlay.show_state(r.status.menu_open, r.status.menu_highlight)
         self.draw_pad.show_stroke(r.status.stroke)
         self.status_action.setText(f"{r.status.mode_title}: {r.status.gesture}  ({r.fps:.0f} fps)")
@@ -255,6 +263,7 @@ class Controller(QObject):
             self.settings_dialog.calibrate_requested.connect(self.show_calibration)
             self.settings_dialog.handedness_requested.connect(self.show_handedness)
             self.settings_dialog.bindings_requested.connect(self.show_bindings)
+            self.settings_dialog.teach_requested.connect(self.show_teach)
         else:
             self.settings_dialog.set_settings(self.settings)
         self.settings_dialog.show()
@@ -292,10 +301,76 @@ class Controller(QObject):
             dlg.saved.connect(self.apply_bindings)
             self.bindings_dialog = dlg
         elif not self.bindings_dialog.isVisible():  # reopened: show what is in use, not stale edits
+            self.bindings_dialog.extra_triggers = self._extra_triggers()
             self.bindings_dialog.set_bindings(self.engine.dispatcher.bindings)
         self.bindings_dialog.show()
         self.bindings_dialog.raise_()
         self.bindings_dialog.activateWindow()
+
+    # ------------------------------------------------------------ teaching
+    def show_teach(self) -> None:
+        if self.teach_dialog is None:
+            dlg = TeachDialog(self.settings, self.engine._poses, list(self.user_shapes))
+            dlg.pose_taught.connect(self._pose_taught)
+            dlg.pose_deleted.connect(self._pose_deleted)
+            dlg.shape_recorded.connect(self._shape_recorded)
+            dlg.shape_deleted.connect(self._shape_deleted)
+            dlg.sampling_changed.connect(self._calibration_sampling)
+            dlg.capture_changed.connect(self._capture_strokes)
+            self.teach_dialog = dlg
+        self.teach_dialog.settings = self.settings
+        self.teach_dialog.show()
+        self.teach_dialog.raise_()
+        self.teach_dialog.activateWindow()
+
+    def _store_poses(self, samples: dict) -> None:
+        lib = PoseLibrary(samples)
+        self.engine.set_poses(lib)
+        if self.teach_dialog is not None:
+            self.teach_dialog.set_library(lib)
+        try:
+            save_poses(lib.samples, self.poses_path)
+        except OSError as exc:
+            log.exception("Could not save taught poses")
+            QMessageBox.warning(None, "Curzor", f"The pose is in use but could not be saved:\n{exc}")
+
+    def _pose_taught(self, name: str, samples: list) -> None:
+        self._store_poses({**self.engine._poses.samples, name: samples})
+
+    def _pose_deleted(self, name: str) -> None:
+        self._store_poses({n: s for n, s in self.engine._poses.samples.items() if n != name})
+
+    def _store_shapes(self) -> None:
+        shapes = {**builtin_templates(), **self.user_shapes}
+        self.engine.set_shapes(Recognizer(shapes))
+        if self.teach_dialog is not None:
+            self.teach_dialog.set_user_shapes(list(self.user_shapes))
+        try:
+            save_shapes(shapes, self.shapes_path)
+        except OSError as exc:
+            log.exception("Could not save shapes")
+            QMessageBox.warning(None, "Curzor", f"The shape is in use but could not be saved:\n{exc}")
+
+    def _shape_recorded(self, name: str, samples: list) -> None:
+        self.user_shapes[name] = [list(map(tuple, s)) for s in samples]
+        self._store_shapes()
+
+    def _shape_deleted(self, name: str) -> None:
+        self.user_shapes.pop(name, None)
+        self._store_shapes()
+
+    def _capture_strokes(self, on: bool) -> None:
+        if on:
+            if self._mode_before_capture is None:
+                cur = self.engine.modes.current_name
+                self._mode_before_capture = self.engine.modes.resume_to if cur == "paused" else cur
+            self.engine.set_mode("draw")
+            self.engine.capture_strokes(True)
+        else:
+            self.engine.capture_strokes(False)
+            if self._mode_before_capture is not None:
+                self.engine.set_mode(self._mode_before_capture)
+                self._mode_before_capture = None
 
     def _extra_triggers(self) -> tuple[str, ...]:
         poses = tuple(f"{role}.pose.{name}" for name in self.engine._poses.samples for role in ROLES)

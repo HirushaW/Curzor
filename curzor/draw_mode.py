@@ -42,6 +42,8 @@ class DrawMode(Mode):
         self._events: list[DrawEvent] = []
         self.result = ""
         self._result_t = 0.0
+        self.capture_only = False  # recording a new shape: keep strokes, recognise nothing
+        self.captured: tuple[int, tuple[tuple[float, float], ...]] = (0, ())
 
     def _reset_stroke(self) -> None:
         self.stroke, self._palm, self._dropped = [], 0.0, False
@@ -98,6 +100,9 @@ class DrawMode(Mode):
             return
         xs, ys = [p[0] for p in pts], [p[1] for p in pts]
         if max(max(xs) - min(xs), max(ys) - min(ys)) < MIN_STROKE_SIZE * palm:
+            return
+        if self.capture_only:
+            self.captured = (self.captured[0] + 1, tuple(pts))
             return
         m = self.recognizer.recognize(pts)
         self.result, self._result_t = (f"Drew: {m.name}" if m.name else "Not recognised"), t

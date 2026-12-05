@@ -171,3 +171,17 @@ def test_overlong_stroke_is_dropped():
     path = circle_path(n=round((MAX_STROKE_S + 1) * FPS))
     pen.stroke(path)  # one slow circle taking longer than the limit
     assert keys(sink) == []
+
+
+def test_capture_mode_records_strokes_without_running_them():
+    eng, sink = rig()
+    eng.set_mode("draw")
+    eng.capture_strokes(True)
+    pen = Pen(eng)
+    st = pen.stroke(circle_path())
+    assert keys(sink) == [] and st.captured_id == 1 and len(st.captured_stroke) >= 30
+    st = pen.stroke(square_path())
+    assert st.captured_id == 2
+    eng.capture_strokes(False)
+    pen.stroke(circle_path())
+    assert keys(sink) == [("win", "shift", "s")]
