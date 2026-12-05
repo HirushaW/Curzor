@@ -32,3 +32,8 @@ first, the OpenCV variable set and a user value kept).
 - `time.monotonic()` on Windows ticks in 15.6 ms steps: 186 of 446 frames had dt = 0, which the
   1€ filter skips, and its speed estimate swung wildly. Every timestamp now uses
   `time.perf_counter()` (a test keeps `monotonic` out of the code).
+- On this webcam, opening a second driver while the first holds the camera stops the first for
+  good. "Auto" now closes each driver before trying the next, and opens the winner again only if
+  an earlier one was clearly faster (10 % more new images); on a near tie the one still open is
+  kept. Here both send about 15, so DirectShow is kept with no reopen. The self-test now fails the
+  camera check when it opens but sends no new images, or reports an error.

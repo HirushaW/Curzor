@@ -108,6 +108,8 @@ def run_self_test(out_path: Path | None, require_camera: bool = False) -> int:
                 if nxt is not None:
                     seq, n = nxt[0], n + 1
             fps = round(n / (time.perf_counter() - start), 1)
+            if cam.error or fps <= 0:
+                raise RuntimeError(cam.error or "the camera opened but sent no new images for 2 s")
             from curzor.pipeline import low_light_hint
 
             out = {"frame_shape": list(got[2].shape), "backend": cam.backend, "fps": fps}

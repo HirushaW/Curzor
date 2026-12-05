@@ -41,9 +41,47 @@ def test_a_slow_first_backend_loses_to_a_faster_one_and_is_closed():
     assert opened[0].released and not opened[1].released
 
 
-def test_when_all_are_slow_the_fastest_is_kept():
+def test_when_all_are_slow_the_clearly_fastest_is_opened_again():
     cap, name, opened = run({"directshow": 15.0, "media_foundation": 12.0})
-    assert name == "directshow" and not opened[0].released and opened[1].released
+    assert name == "directshow" and [c.name for c in opened] == ["directshow", "media_foundation", "directshow"]
+    assert cap is opened[2] and opened[0].released and opened[1].released and not cap.released
+
+
+def test_never_two_backends_open_at_once_and_a_tie_keeps_the_open_one():
+    open_now = []
+    log = []
+
+    class Cap:
+        def __init__(self, name):
+            self.name = name
+
+        def release(self):
+            open_now.remove(self)
+
+    def open_fn(name):
+        assert not open_now, "a second backend was opened while another held the camera"
+        c = Cap(name)
+        open_now.append(c)
+        log.append(name)
+        return c
+
+    rates = {"media_foundation": 15.8, "directshow": 14.9}  # the laptop webcam in evening light
+    cap, name = choose_capture(list(rates), open_fn, lambda c: rates[c.name], 30, probe=True)
+    assert name == "directshow" and log == ["media_foundation", "directshow"] and open_now == [cap]
+
+
+def test_if_the_winner_will_not_reopen_another_is_used():
+    calls = []
+
+    def open_fn(name):
+        calls.append(name)
+        if name == "directshow" and calls.count("directshow") > 1:
+            return None
+        return FakeCap(name)
+
+    rates = {"directshow": 20.0, "media_foundation": 10.0}
+    cap, name = choose_capture(list(rates), open_fn, lambda c: rates[c.name], 30, probe=True)
+    assert name == "media_foundation" and cap is not None
 
 
 def test_a_backend_that_fails_to_open_is_skipped_and_none_left_means_none():
@@ -142,3 +180,33 @@ def test_one_clock_everywhere():
     root = pathlib.Path(cap_mod.__file__).parent
     offenders = [str(p) for p in root.rglob("*.py") if "time.monotonic" in p.read_text(encoding="utf-8")]
     assert offenders == []  # perf_counter only: monotonic() ticks in 15.6 ms steps on Windows
+
+
+def test_self_test_fails_when_the_camera_opens_but_sends_nothing(tmp_path, monkeypatch):
+    import json
+
+    import numpy as np
+
+    from curzor.selftest import run_self_test
+
+    class DeadCamera:  # one frame, then silence: what a camera stopped by another driver does
+        def __init__(self, *a):
+            self.backend, self.error = "media_foundation", None
+
+        def open(self, backend="auto"):
+            pass
+
+        def latest(self, after_seq, timeout=1.0):
+            if after_seq == 0:
+                return 1, 0.0, np.zeros((480, 640, 3), dtype=np.uint8)
+            self.error = "The camera stopped sending images (was it unplugged?)."
+            return None
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(cap_mod, "Camera", DeadCamera)
+    out = tmp_path / "self-test.json"
+    assert run_self_test(out, require_camera=True) == 1
+    cam = json.loads(out.read_text())["checks"]["camera"]
+    assert cam["ok"] is False and "stopped sending" in cam["error"]

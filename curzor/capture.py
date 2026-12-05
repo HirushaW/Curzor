@@ -28,7 +28,8 @@ class CameraError(RuntimeError):
 
 
 PROBE_S = 1.0          # how long "auto" measures a backend's real frame rate
-GOOD_ENOUGH = 0.75     # a backend delivering this share of the asked-for fps is kept without trying others
+GOOD_ENOUGH = 0.75
+CLEARLY_FASTER = 1.1  # an earlier backend needs 10 % more new images to be reopened over the open one     # a backend delivering this share of the asked-for fps is kept without trying others
 AUTO_ORDER = ("media_foundation", "directshow")  # Windows "auto": tried in this order
 _chosen: dict[tuple, str] = {}  # (index, width, height, fps) -> backend that won the probe, this run
 
@@ -58,31 +59,50 @@ def measure_fps(cap, seconds: float = PROBE_S) -> float:
 def choose_capture(candidates, open_fn, measure_fn, want_fps: float, probe: bool, key=None):
     """Open the first backend that works; when probing, keep the fastest unless the first is good enough.
 
+    Only one backend holds the camera at a time: on some webcams opening a second driver while the
+    first is open stops the first for good. Each one is closed before the next is tried, and the
+    winner is opened again if it isn't the one still open. An earlier backend wins only when it
+    was clearly faster (CLEARLY_FASTER); on a near tie the one still open is kept, so nothing reopens.
+
     Returns (capture, backend name) or (None, "").
     """
     if probe and key in _chosen and _chosen[key] in candidates:
         candidates = [_chosen[key]] + [c for c in candidates if c != _chosen[key]]
         probe = False  # this camera was measured earlier in this run
-    best, best_name, best_fps = None, "", -1.0
+    current, current_name = None, ""           # the one capture open right now
+    best_name, best_fps = "", -1.0
+    tried: list[str] = []
     for name in candidates:
+        if current is not None:
+            current.release()
+            current = None
         cap = open_fn(name)
         if cap is None:
             continue
         if not probe:
             return cap, name
+        tried.append(name)
         fps = measure_fn(cap)
-        log.info("Camera backend %s delivers %.1f fps (asked for %d)", name, fps, want_fps)
-        if fps > best_fps:
-            if best is not None:
-                best.release()
-            best, best_name, best_fps = cap, name, fps
-        else:
-            cap.release()
+        log.info("Camera backend %s delivers %.1f new images a second (asked for %d)", name, fps, want_fps)
+        current, current_name = cap, name
+        if not best_fps > fps * CLEARLY_FASTER:  # the earlier best is not clearly faster: take this one
+            best_name, best_fps = name, fps
         if best_fps >= GOOD_ENOUGH * want_fps:
             break
-    if best is not None and key is not None:
-        _chosen[key] = best_name
-    return best, best_name
+    if current is not None and current_name != best_name:
+        current.release()
+        current = None
+        cap = open_fn(best_name)
+        if cap is not None:
+            current, current_name = cap, best_name
+        else:  # the winner wouldn't open again: fall back to any other that does
+            for name in tried:
+                if name != best_name and (cap := open_fn(name)) is not None:
+                    current, current_name = cap, name
+                    break
+    if current is not None and key is not None:
+        _chosen[key] = current_name
+    return current, current_name
 
 
 class Camera:
