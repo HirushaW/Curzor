@@ -115,5 +115,5 @@ jobs:
           cp "$setup" CurzorSetup.exe
           gh release delete latest-build --repo "$REPO" --cleanup-tag --yes || true
           gh release create latest-build CurzorSetup.exe --repo "$REPO" --target "$GITHUB_SHA" \
-            --title "Curzor latest build" --prerelease \
+            --title "Curzor (latest)" --latest \
             --notes "Built from ${GITHUB_SHA} on main. Unsigned: Windows SmartScreen may ask you to confirm (More info, Run anyway)."

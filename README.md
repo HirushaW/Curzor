@@ -1,65 +1,97 @@
-# CURZOR
+# Curzor
 
-**Control your Windows PC with your hands, using just your webcam.**
+**Control your Windows PC with your hand, using just your webcam.**
 
-Curzor is an offline Windows desktop app. It uses the laptop or USB webcam and on-device hand tracking (Google MediaPipe) to move the cursor with your hand, and gestures to click, right-click, double-click, drag and scroll. No video ever leaves your computer, and the app contains no networking code.
+Curzor is a free, offline Windows app. Point with your index finger and the mouse cursor follows
+your fingertip. Tap your fingertip on your thumb to click. Hand tracking runs on your own computer
+(Google MediaPipe): no video ever leaves it, and the app has no networking code.
 
-## Status
+## Download and start
 
-**v1.0 (Phase A, mouse replacement): built, unit-tested and CI-built; needs hands-on testing on a real Windows PC with a webcam.** See [docs/TESTING.md](docs/TESTING.md) for exactly what is and isn't verified.
+1. Download **[CurzorSetup.exe](https://github.com/HirushaW/Curzor/releases/latest/download/CurzorSetup.exe)**
+   (Windows 10 or 11, 64-bit).
+2. Run it. Windows may show "Windows protected your PC" because the installer isn't signed:
+   click **More info**, then **Run anyway**.
+3. Curzor puts an icon on your desktop. Double-click it to start. A camera view opens so you can
+   see your hand and what Curzor recognises, and a short guide walks you through the gestures.
 
-**Phase B (gesture platform, v1.5): started.** Module 1 of 7, two-hand mode with a dominant and a helper hand, is built and unit-tested and is off by default. See [docs/phase-b/capability-map.md](docs/phase-b/capability-map.md).
+Curzor lives in the system tray, next to the clock. Click its icon to show the camera view;
+right-click it for the menu. **Ctrl+Alt+H** pauses and resumes at any time.
 
-## Gestures (Cursor mode)
+## Gestures
 
 | Do this | Get this |
 |---|---|
 | Point and move your hand | Move the cursor (it follows your index fingertip) |
-| Tap index fingertip on thumb | Left click, where you pointed: the cursor holds still during the tap (two quick taps = double click) |
-| Hold the tap (0.3 s), move, release | Drag |
+| Tap index fingertip on thumb | Left click where you pointed (the cursor holds still during the tap) |
+| Two quick taps | Double click |
+| Hold the tap, move, let go | Drag |
 | Tap middle fingertip on thumb | Right click |
-| Index + middle finger up, move hand up/down/sideways | Scroll (further = faster) |
-| Fist | Clutch: the cursor freezes so you can reposition your hand |
-| Open, spread, still hand for 1.5 s | Pause / resume |
-| **Ctrl+Alt+H** | Pause / resume, at any time |
+| Index and middle finger up, move your hand | Scroll |
+| Fist | Clutch: the cursor stops so you can move your hand back |
+| Open, spread hand held still for 1.5 s | Pause / resume |
 | Hand leaves the camera | Buttons are released and the cursor stops |
 
-Every value (speed, smoothing, pinch thresholds, timings, active region…) is adjustable in **Settings** (right-click the tray icon), with a **Test area** tab to try gestures safely, a **camera preview** that shows what Curzor sees, and a 10-second **calibration** of the active region.
+The tray menu also has:
 
-## Build and run
+- **Keyboard (type with your hand)**: an on-screen keyboard. Point at a key and tap to type it,
+  with word suggestions.
+- **Mode**: Presenter (tap for next and previous slide), Draw (draw a shape to run a command),
+  and Write (experimental: write letters in the air).
+- **Add your own gesture**: teach Curzor a hand pose or a drawn shape, then choose what it does
+  under More, Gesture bindings.
+- **Gesture cheat sheet** and **Getting started** for a reminder of everything above.
 
-```powershell
-# Development (Windows, Python 3.12 x64)
-py -3.12 -m venv .venv; .venv\Scripts\activate
-pip install --require-hashes -r requirements-dev.lock
-python -m pytest            # unit + integration tests
-python -m curzor --dry-run  # track and show gestures without touching the real mouse
-python -m curzor            # the real thing
+Settings can turn on two-hand mode: with finger pinches and swipes also on, the other hand
+controls media, volume and windows. They also hold dwell click (hold still to click, for anyone who finds tapping hard)
+and every speed, smoothing and timing value. A **Test area** tab lets you try clicks safely.
 
-# Installer: dist\Curzor (PyInstaller) -> Output\CurzorSetup-1.0.0.exe (Inno Setup 7)
-powershell -ExecutionPolicy Bypass -File packaging\build.ps1
-```
+## Tips for a smooth cursor
 
-`Curzor.exe --self-test` checks an installation (model checksum, MediaPipe, Windows input, Qt, settings) and writes JSON to `%APPDATA%\Curzor\self-test.json`.
-
-## Documents
-
-| Document | What's in it |
-|---|---|
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the code is organised and where later phases plug in |
-| [docs/phase-b/](docs/phase-b/capability-map.md) | Phase B capability map and the spec of each module built from it |
-| [docs/TESTING.md](docs/TESTING.md) | What the tests cover, what CI verifies on Windows, and the hands-on test checklist |
-| [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md) | Plan v0.2: modes, gesture map, roadmap (phases A–E), risks |
-| [docs/RESEARCH.md](docs/RESEARCH.md) | Research report and pinned stack |
-| [docs/HAND_MOTION_RESEARCH.md](docs/HAND_MOTION_RESEARCH.md) | What a webcam can measure of hand motion, lessons from robotics and HCI, gesture recommendations by phase |
-| [docs/INSTALLER.md](docs/INSTALLER.md) | Packaging and installer plan |
-| [docs/SOURCES.md](docs/SOURCES.md) | Verification log of versions, licences and documentation facts |
-
-## Stack
-
-Python 3.12 · mediapipe 1.3.0 (Tasks API) · opencv-contrib-python 5.1.0.95 · numpy 2.5.5 · PySide6-Essentials 6.12.1 · Win32 `SendInput` via ctypes · PyInstaller 6.22.3 · Inno Setup 7 · Microsoft VC++ Redistributable (bundled)
+- **Light your hand well.** In a dim room most webcams lower their frame rate to get a brighter
+  picture, and the cursor gets jumpier. The camera view shows a tip when this happens.
+- Sit about an arm's length from the camera, palm towards it, with your whole hand in view.
+- Small movements are enough: the middle of the camera picture is stretched over the whole screen.
+  **More > Calibrate active region** fits it to where your hand is comfortable.
 
 ## Known limits
 
-- Windows blocks injected input into apps running **as administrator** (UIPI), so Curzor can't click inside those windows.
-- Thresholds were checked on real MediaPipe output from sample photos and on synthetic hands, but have not yet been tuned on a live webcam (milestone M5).
+- Windows doesn't let any app send input to programs running **as administrator**, so Curzor
+  can't click inside those windows.
+- Gesture thresholds were tuned on real hand-model output and simulations, and the camera
+  timing was measured on one laptop webcam. Accuracy on your camera and lighting may differ:
+  every value can be adjusted in Settings.
+- The installer isn't code-signed yet, hence the SmartScreen prompt.
+
+## For developers
+
+```powershell
+# Windows, Python 3.12 x64
+py -3.12 -m venv .venv; .venv\Scripts\activate
+pip install --require-hashes -r requirements-dev.lock
+python -m pytest            # tests
+python -m curzor --dry-run  # tracks and shows gestures, never touches the real mouse
+python -m curzor
+
+# Installer (PyInstaller + Inno Setup 7): Output\CurzorSetup-<version>.exe
+powershell -ExecutionPolicy Bypass -File packaging\build.ps1
+```
+
+`Curzor.exe --self-test` checks an installation (model checksum, MediaPipe, Windows input, Qt,
+settings, and with `--require-camera` the camera) and writes JSON to
+`%APPDATA%\Curzor\self-test.json`. Every push to `main` is tested on Linux and Windows, and the
+installer is built, installed and self-tested on Windows before it is published as the download
+above.
+
+Stack: Python 3.12, MediaPipe 1.3.0 (Tasks API), OpenCV, NumPy, PySide6-Essentials, Win32
+`SendInput` via ctypes, PyInstaller, Inno Setup 7.
+
+| Document | What's in it |
+|---|---|
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the code is organised |
+| [docs/TESTING.md](docs/TESTING.md) | What the tests and CI cover, and a hands-on checklist |
+| [docs/INSTALLER.md](docs/INSTALLER.md) | Packaging, the installer and code signing |
+| [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md) | Modes, gesture map and roadmap |
+| [docs/RESEARCH.md](docs/RESEARCH.md), [docs/HAND_MOTION_RESEARCH.md](docs/HAND_MOTION_RESEARCH.md) | Background research |
+| docs/phase-b … phase-e | The design spec of each feature |
+| [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) | Licences of bundled components |
