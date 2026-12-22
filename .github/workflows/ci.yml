@@ -43,8 +43,12 @@ jobs:
         run: |
           $exe = "$env:RUNNER_TEMP\innosetup.exe"
           # Take the Inno Setup 7 installer link from the official download page instead of guessing a URL.
-          $page = Invoke-WebRequest -Uri "https://jrsoftware.org/isdl.php" -UseBasicParsing
-          $links = @($page.Links | ForEach-Object { $_.href } | Where-Object { $_ -match '\.exe($|\?)' })
+          # The page is only a fallback list: if jrsoftware.org is unreachable, the pinned GitHub release still works.
+          $links = @()
+          try {
+            $page = Invoke-WebRequest -Uri "https://jrsoftware.org/isdl.php" -UseBasicParsing -TimeoutSec 30
+            $links = @($page.Links | ForEach-Object { $_.href } | Where-Object { $_ -match '\.exe($|\?)' })
+          } catch { Write-Host "Download page not reachable ($($_.Exception.Message)); using the pinned release" }
           Write-Host "Installer links on isdl.php:"; $links | ForEach-Object { Write-Host "  $_" }
           # Pinned stable release (the page also lists previews, which we must not pick up).
           $urls = @("https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe") +
