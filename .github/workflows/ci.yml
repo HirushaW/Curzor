@@ -25,7 +25,13 @@ jobs:
           QT_QPA_PLATFORM: offscreen
 
   windows-build:
+    needs: tests-linux  # the release is published from here, so only after the Linux tests pass
     runs-on: windows-2025
+    permissions:
+      contents: write
+    concurrency:
+      group: windows-build-${{ github.ref }}
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -81,39 +87,31 @@ jobs:
           if ($u.ExitCode -ne 0) { throw "uninstall failed: $($u.ExitCode)" }
           Start-Sleep -Seconds 3
           if (Test-Path $exe) { throw "Curzor.exe still present after uninstall" }
+      # Kept for 3 days for anyone who wants a build from a branch. Optional: when the account's
+      # Actions storage is full the upload fails, and that must not fail the build or the release.
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: CurzorSetup
           path: |
             Output/CurzorSetup-*.exe
             build/self-test.json
-          retention-days: 14
-
-  # Every green build of main replaces the "latest-build" release, so the installer always has the
-  # same one-click link: https://github.com/HirushaW/Curzor/releases/download/latest-build/CurzorSetup.exe
-  publish-installer:
-    needs: [tests-linux, windows-build]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    concurrency:
-      group: publish-installer
-      cancel-in-progress: false
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: CurzorSetup
-          path: dist
-      - name: Replace the latest-build release
+          retention-days: 3
+      # Every green build of main replaces the "latest-build" release, so the installer always has the
+      # same one-click link: https://github.com/HirushaW/Curzor/releases/latest/download/CurzorSetup.exe
+      # Release assets don't count against Actions storage.
+      - name: Publish the installer as the latest release (main only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
         run: |
-          set -euo pipefail
-          setup=$(ls dist/Output/CurzorSetup-*.exe 2>/dev/null || ls dist/CurzorSetup-*.exe)
-          cp "$setup" CurzorSetup.exe
-          gh release delete latest-build --repo "$REPO" --cleanup-tag --yes || true
-          gh release create latest-build CurzorSetup.exe --repo "$REPO" --target "$GITHUB_SHA" \
-            --title "Curzor (latest)" --latest \
-            --notes "Built from ${GITHUB_SHA} on main. Unsigned: Windows SmartScreen may ask you to confirm (More info, Run anyway)."
+          $setup = (Get-ChildItem Output\CurzorSetup-*.exe | Select-Object -First 1).FullName
+          Copy-Item $setup CurzorSetup.exe
+          gh release delete latest-build --repo $env:REPO --cleanup-tag --yes
+          $global:LASTEXITCODE = 0  # no earlier release is fine
+          gh release create latest-build CurzorSetup.exe --repo $env:REPO --target $env:GITHUB_SHA `
+            --title "Curzor (latest)" --latest `
+            --notes "Built from $env:GITHUB_SHA on main. Unsigned: Windows SmartScreen may ask you to confirm (More info, Run anyway)."
+          if ($LASTEXITCODE) { throw "gh release create failed: $LASTEXITCODE" }
