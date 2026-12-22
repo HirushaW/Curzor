@@ -18,7 +18,17 @@ your fingertip. Tap your fingertip on your thumb to click. Hand tracking runs on
 Curzor lives in the system tray, next to the clock. Click its icon to show the camera view;
 right-click it for the menu. **Ctrl+Alt+H** pauses and resumes at any time.
 
+| Camera view | Tray menu |
+|---|---|
+| <img src="docs/images/camera-view.png" width="420" alt="Curzor's camera view: the tracked hand drawn as dots and lines, the active region as a dashed box, and the current gesture in large text"> | <img src="docs/images/tray-menu.png" width="210" alt="Curzor's tray menu: Show camera view, Keyboard, Pause, Mode, Getting started, Gesture cheat sheet, Add your own gesture, Settings, More, Quit"> |
+
+_The camera view opens at start. The yellow dot is your fingertip, which steers the cursor, and
+the dashed box is the part of the picture stretched over your screen. (Pictured with a simulated
+hand on a plain background instead of a webcam image.)_
+
 ## Gestures
+
+![Six gestures: point and move, tap index on thumb, tap middle on thumb, two fingers up, fist, open hand](docs/images/gestures.png)
 
 | Do this | Get this |
 |---|---|
@@ -95,3 +105,11 @@ Stack: Python 3.12, MediaPipe 1.3.0 (Tasks API), OpenCV, NumPy, PySide6-Essentia
 | [docs/RESEARCH.md](docs/RESEARCH.md), [docs/HAND_MOTION_RESEARCH.md](docs/HAND_MOTION_RESEARCH.md) | Background research |
 | docs/phase-b … phase-e | The design spec of each feature |
 | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) | Licences of bundled components |
+
+The pictures in `docs/images` are redrawn with `python tools/make_readme_images.py`.
+
+## Licence
+
+Curzor's own code is released under the [MIT licence](LICENSE). The hand landmark model and the
+libraries bundled in the installer keep their own licences, listed in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
