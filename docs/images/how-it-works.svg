@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 290" width="1200" height="290" role="img" aria-label="How Curzor works: webcam, hand tracking, gesture, mouse">
+<rect width="1200" height="290" rx="20" fill="#f8fafc" stroke="#e2e8f0"/>
+<text x="600.0" y="40" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica, Arial, sans-serif" font-size="22" font-weight="700" fill="#1e293b">How it works</text>
+<circle cx="150" cy="125" r="56" fill="#ffffff" stroke="#2563eb" stroke-width="3"/>
+<rect x="120" y="105" width="60" height="40" rx="8" fill="#2563eb"/><circle cx="150" cy="125" r="12" fill="#ffffff"/><circle cx="150" cy="125" r="6" fill="#1e1b4b"/>
+<text x="150" y="212" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica, Arial, sans-serif" font-size="19" font-weight="700" fill="#1e293b">Webcam</text>
+<text x="150" y="236" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica, Arial, sans-serif" font-size="15" fill="#64748b">sees your hand</text>
+<path d="M222 125 L372 125" stroke="#93c5fd" stroke-width="4" stroke-linecap="round"/><path d="M362 115 L376 125 L362 135" fill="none" stroke="#93c5fd" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="450" cy="125" r="56" fill="#ffffff" stroke="#2563eb" stroke-width="3"/>
+<line x1="450.0" y1="158.0" x2="440.4" y2="150.3" stroke="#2563eb" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="440.4" y1="150.3" x2="430.8" y2="142.6" stroke="#2563eb" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="430.8" y1="142.6" x2="423.1" y2="136.9" stroke="#2563eb" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="423.1" y1="136.9" x2="417.4" y2="131.1" stroke="#2563eb" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="450.0" y1="158.0" x2="438.5" y2="121.5" stroke="#2563eb" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="438.5" y1="121.5" x2="432.6" y2="105.3" stroke="#2563eb" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="432.6" y1="105.3" x2="428.6" y2="94.5" stroke="#2563eb" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="428.6" y1="94.5" x2="425.3" y2="85.4" stroke="#2563eb" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="438.5" y1="121.5" x2="450.0" y2="119.6" stroke="#2563eb" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="450.0" y1="119.6" x2="448.5" y2="102.4" stroke="#2563eb" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="448.5" y1="102.4" x2="447.5" y2="90.9" stroke="#2563eb" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="447.5" y1="90.9" x2="446.7" y2="81.3" stroke="#2563eb" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="450.0" y1="119.6" x2="459.6" y2="121.5" stroke="#2563eb" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="459.6" y1="121.5" x2="462.6" y2="104.5" stroke="#2563eb" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="462.6" y1="104.5" x2="464.6" y2="93.2" stroke="#2563eb" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="464.6" y1="93.2" x2="466.3" y2="83.7" stroke="#2563eb" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="459.6" y1="121.5" x2="467.3" y2="125.4" stroke="#2563eb" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="467.3" y1="125.4" x2="474.6" y2="109.7" stroke="#2563eb" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="474.6" y1="109.7" x2="479.5" y2="99.3" stroke="#2563eb" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="479.5" y1="99.3" x2="483.5" y2="90.6" stroke="#2563eb" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="450.0" y1="158.0" x2="467.3" y2="125.4" stroke="#2563eb" stroke-width="2.2" stroke-linecap="round"/>
+<circle cx="450.0" cy="158.0" r="2.0" fill="#1e3a8a"/>
+<circle cx="440.4" cy="150.3" r="2.0" fill="#1e3a8a"/>
+<circle cx="430.8" cy="142.6" r="2.0" fill="#1e3a8a"/>
+<circle cx="423.1" cy="136.9" r="2.0" fill="#1e3a8a"/>
+<circle cx="417.4" cy="131.1" r="2.0" fill="#1e3a8a"/>
+<circle cx="438.5" cy="121.5" r="2.0" fill="#1e3a8a"/>
+<circle cx="432.6" cy="105.3" r="2.0" fill="#1e3a8a"/>
+<circle cx="428.6" cy="94.5" r="2.0" fill="#1e3a8a"/>
+<circle cx="425.3" cy="85.4" r="2.0" fill="#1e3a8a"/>
+<circle cx="450.0" cy="119.6" r="2.0" fill="#1e3a8a"/>
+<circle cx="448.5" cy="102.4" r="2.0" fill="#1e3a8a"/>
+<circle cx="447.5" cy="90.9" r="2.0" fill="#1e3a8a"/>
+<circle cx="446.7" cy="81.3" r="2.0" fill="#1e3a8a"/>
+<circle cx="459.6" cy="121.5" r="2.0" fill="#1e3a8a"/>
+<circle cx="462.6" cy="104.5" r="2.0" fill="#1e3a8a"/>
+<circle cx="464.6" cy="93.2" r="2.0" fill="#1e3a8a"/>
+<circle cx="466.3" cy="83.7" r="2.0" fill="#1e3a8a"/>
+<circle cx="467.3" cy="125.4" r="2.0" fill="#1e3a8a"/>
+<circle cx="474.6" cy="109.7" r="2.0" fill="#1e3a8a"/>
+<circle cx="479.5" cy="99.3" r="2.0" fill="#1e3a8a"/>
+<circle cx="483.5" cy="90.6" r="2.0" fill="#1e3a8a"/>
+<text x="450" y="212" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica, Arial, sans-serif" font-size="19" font-weight="700" fill="#1e293b">Hand tracking</text>
+<text x="450" y="236" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica, Arial, sans-serif" font-size="15" fill="#64748b">21 points, on your PC</text>
+<path d="M522 125 L672 125" stroke="#93c5fd" stroke-width="4" stroke-linecap="round"/><path d="M662 115 L676 125 L662 135" fill="none" stroke="#93c5fd" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="750" cy="125" r="56" fill="#ffffff" stroke="#2563eb" stroke-width="3"/>
+<line x1="750.0" y1="158.0" x2="740.4" y2="150.3" stroke="#94a3b8" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="740.4" y1="150.3" x2="730.8" y2="142.6" stroke="#94a3b8" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="730.8" y1="142.6" x2="734.3" y2="112.9" stroke="#94a3b8" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="734.3" y1="112.9" x2="737.7" y2="83.1" stroke="#94a3b8" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="750.0" y1="158.0" x2="738.5" y2="121.5" stroke="#94a3b8" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="738.5" y1="121.5" x2="738.5" y2="104.2" stroke="#94a3b8" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="738.5" y1="104.2" x2="738.5" y2="92.7" stroke="#94a3b8" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="738.5" y1="92.7" x2="738.5" y2="83.1" stroke="#94a3b8" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="738.5" y1="121.5" x2="750.0" y2="119.6" stroke="#94a3b8" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="750.0" y1="119.6" x2="750.0" y2="102.3" stroke="#94a3b8" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="750.0" y1="102.3" x2="750.0" y2="90.8" stroke="#94a3b8" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="750.0" y1="90.8" x2="750.0" y2="81.2" stroke="#94a3b8" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="750.0" y1="119.6" x2="759.6" y2="121.5" stroke="#94a3b8" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="759.6" y1="121.5" x2="759.6" y2="104.2" stroke="#94a3b8" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="759.6" y1="104.2" x2="759.6" y2="92.7" stroke="#94a3b8" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="759.6" y1="92.7" x2="759.6" y2="83.1" stroke="#94a3b8" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="759.6" y1="121.5" x2="767.3" y2="125.4" stroke="#94a3b8" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="767.3" y1="125.4" x2="767.3" y2="108.1" stroke="#94a3b8" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="767.3" y1="108.1" x2="767.3" y2="96.6" stroke="#94a3b8" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="767.3" y1="96.6" x2="767.3" y2="87.0" stroke="#94a3b8" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="750.0" y1="158.0" x2="767.3" y2="125.4" stroke="#94a3b8" stroke-width="2.2" stroke-linecap="round"/>
+<circle cx="750.0" cy="158.0" r="2.0" fill="#334155"/>
+<circle cx="740.4" cy="150.3" r="2.0" fill="#334155"/>
+<circle cx="730.8" cy="142.6" r="2.0" fill="#334155"/>
+<circle cx="734.3" cy="112.9" r="2.0" fill="#334155"/>
+<circle cx="737.7" cy="83.1" r="2.0" fill="#334155"/>
+<circle cx="738.5" cy="121.5" r="2.0" fill="#334155"/>
+<circle cx="738.5" cy="104.2" r="2.0" fill="#334155"/>
+<circle cx="738.5" cy="92.7" r="2.0" fill="#334155"/>
+<circle cx="738.5" cy="83.1" r="2.0" fill="#334155"/>
+<circle cx="750.0" cy="119.6" r="2.0" fill="#334155"/>
+<circle cx="750.0" cy="102.3" r="2.0" fill="#334155"/>
+<circle cx="750.0" cy="90.8" r="2.0" fill="#334155"/>
+<circle cx="750.0" cy="81.2" r="2.0" fill="#334155"/>
+<circle cx="759.6" cy="121.5" r="2.0" fill="#334155"/>
+<circle cx="759.6" cy="104.2" r="2.0" fill="#334155"/>
+<circle cx="759.6" cy="92.7" r="2.0" fill="#334155"/>
+<circle cx="759.6" cy="83.1" r="2.0" fill="#334155"/>
+<circle cx="767.3" cy="125.4" r="2.0" fill="#334155"/>
+<circle cx="767.3" cy="108.1" r="2.0" fill="#334155"/>
+<circle cx="767.3" cy="96.6" r="2.0" fill="#334155"/>
+<circle cx="767.3" cy="87.0" r="2.0" fill="#334155"/>
+<circle cx="738.5" cy="83.1" r="5.7" fill="#ffc400"/>
+<text x="750" y="212" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica, Arial, sans-serif" font-size="19" font-weight="700" fill="#1e293b">Gesture</text>
+<text x="750" y="236" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica, Arial, sans-serif" font-size="15" fill="#64748b">point, tap, scroll…</text>
+<path d="M822 125 L972 125" stroke="#93c5fd" stroke-width="4" stroke-linecap="round"/><path d="M962 115 L976 125 L962 135" fill="none" stroke="#93c5fd" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="1050" cy="125" r="56" fill="#ffffff" stroke="#2563eb" stroke-width="3"/>
+<g transform="translate(1036,100)"><path d="M0 0 L0 46 L12 34 L21 54 L29 50 L20 31 L36 31 Z" fill="#2563eb" stroke="#1e1b4b" stroke-width="2" stroke-linejoin="round"/></g>
+<text x="1050" y="212" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica, Arial, sans-serif" font-size="19" font-weight="700" fill="#1e293b">Mouse</text>
+<text x="1050" y="236" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica, Arial, sans-serif" font-size="15" fill="#64748b">moves, clicks, types</text>
+<text x="600.0" y="274" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica, Arial, sans-serif" font-size="13" fill="#64748b">No video ever leaves your computer</text>
+</svg>
