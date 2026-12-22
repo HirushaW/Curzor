@@ -1,6 +1,7 @@
 # Third-party software in Curzor
 
-Curzor's installer bundles the following components. Each is used under its own licence.
+Curzor's own code is under the MIT licence (LICENSE). The installer also bundles the following
+components, which are not covered by that licence: each is used under its own.
 
 | Component | Version | Licence | Source |
 |---|---|---|---|
