@@ -73,7 +73,7 @@ class TeachDialog(QDialog):
         self.resize(520, 440)
         self.timer = QTimer(self)
         self.timer.setInterval(50)
-        self.timer.timeout.connect(lambda: self.tick(time.monotonic()))
+        self.timer.timeout.connect(lambda: self.tick(time.perf_counter()))
         self.finished.connect(lambda _r: self._stop_all())
         self.set_library(library)
         self.set_user_shapes(user_shapes)
@@ -153,7 +153,7 @@ class TeachDialog(QDialog):
         if not valid_pose_name(name):
             self.pose_msg.setText(NAME_RULE)
             return
-        self.state, self._started = "countdown", time.monotonic() if now is None else now
+        self.state, self._started = "countdown", time.perf_counter() if now is None else now
         self.samples, self._hands = [], []
         self.save_pose_btn.setEnabled(False)
         self.start_pose_btn.setEnabled(False)

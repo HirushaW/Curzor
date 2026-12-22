@@ -20,6 +20,9 @@ from curzor.config import CursorSettings, SmoothingSettings
 from curzor.cursor.filters import OneEuroFilter2D
 
 
+EDGE_OVERSHOOT = 0.04  # share of the screen the active region reaches past each edge
+
+
 @dataclass(frozen=True)
 class Rect:
     """A rectangle in virtual-desktop pixels (left/top may be negative on multi-monitor setups)."""
@@ -61,7 +64,8 @@ def region_to_unit(nx: float, ny: float, s: CursorSettings) -> tuple[float, floa
 class CursorMapper:
     def __init__(self, cursor: CursorSettings, smoothing: SmoothingSettings) -> None:
         self.cursor = cursor
-        self.filter = OneEuroFilter2D(smoothing.min_cutoff, smoothing.beta, smoothing.d_cutoff)
+        self.filter = OneEuroFilter2D(smoothing.min_cutoff, smoothing.beta, smoothing.d_cutoff, smoothing.jitter_speed)
+        self.offset = (0.0, 0.0)  # absolute mode: added to the target (keeps a drag from jumping)
         self._last_out: tuple[int, int] | None = None
         self._prev_filtered: tuple[float, float] | None = None
         self._prev_t: float | None = None
@@ -74,6 +78,7 @@ class CursorMapper:
         self._prev_filtered = None
         self._prev_t = None
         self._rel_pos = None
+        self.offset = (0.0, 0.0)
 
     def hold(self) -> None:
         """Discard hand motion while the cursor is frozen (relative mode: clutch semantics).
@@ -115,11 +120,21 @@ class CursorMapper:
         return out
 
     # ------------------------------------------------------------------ mappings
-    def _absolute(self, nx: float, ny: float, t: float, screen: Rect) -> tuple[float, float]:
+    def target(self, nx: float, ny: float, screen: Rect) -> tuple[float, float]:
+        """Absolute mode: the unfiltered screen point for a hand position (before the offset).
+
+        The region is stretched a little past the screen (EDGE_OVERSHOOT on each side) and the
+        result is clamped after filtering, so the edges and corners are reached at once instead
+        of the smoothing creeping toward them.
+        """
         u, v = region_to_unit(nx, ny, self.cursor)
-        px = screen.left + u * (screen.width - 1)
-        py = screen.top + v * (screen.height - 1)
-        return self.filter(px, py, t)
+        u = u * (1 + 2 * EDGE_OVERSHOOT) - EDGE_OVERSHOOT
+        v = v * (1 + 2 * EDGE_OVERSHOOT) - EDGE_OVERSHOOT
+        return screen.left + u * (screen.width - 1), screen.top + v * (screen.height - 1)
+
+    def _absolute(self, nx: float, ny: float, t: float, screen: Rect) -> tuple[float, float]:
+        px, py = self.target(nx, ny, screen)
+        return self.filter(px + self.offset[0], py + self.offset[1], t)
 
     def _relative(self, nx: float, ny: float, t: float, screen: Rect) -> tuple[float, float] | None:
         # Scale so that moving across the active region once equals one screen width/height

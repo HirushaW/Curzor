@@ -17,6 +17,7 @@ thumb near the index finger, which must not click).
 from __future__ import annotations
 
 import math
+from collections import deque
 from enum import Enum
 from typing import Callable
 
@@ -29,6 +30,11 @@ from curzor.gestures.pose import Pose
 from curzor.gestures.scroll import ScrollController
 from curzor.hand import HandFeatures
 from curzor.modes import FrameContext, Mode
+
+
+FIRM_TAP = 0.6       # a touch below this share of "pinch closes below" presses in one frame
+AIM_LOOKBACK_S = 0.4  # how far back a tap looks for where the finger pointed
+AIM_NOISE = 0.02      # gap changes smaller than this (in hand sizes) are tracking noise
 
 
 class CState(str, Enum):
@@ -89,8 +95,11 @@ class CursorMode(Mode):
     ) -> None:
         self.s = settings
         g = settings.gestures
-        self.left = PinchDetector(g.pinch_close, g.pinch_open, g.confirm_frames)
-        self.right = PinchDetector(g.pinch_close, g.pinch_open, g.confirm_frames)
+        self.left = PinchDetector(g.pinch_close, g.pinch_open, g.confirm_frames, FIRM_TAP * g.pinch_close)
+        self.right = PinchDetector(g.pinch_close, g.pinch_open, g.confirm_frames, FIRM_TAP * g.pinch_close)
+        # (t, cursor position, index ratio, middle ratio) of recent frames: bending a finger down to
+        # tap moves the fingertip, so a click goes where the finger pointed before it bent.
+        self._aim_history: deque[tuple[float, tuple[int, int], float, float]] = deque(maxlen=32)
         self.mapper = CursorMapper(settings.cursor, settings.smoothing)
         self.scroller = ScrollController(settings.scroll)
         self.double_click_s = (g.double_click_ms or system_double_click_ms) / 1000.0
@@ -109,6 +118,7 @@ class CursorMode(Mode):
         self.mapper.reset()
         self.scroller.stop()
         self._freeze_pos = None
+        self._aim_history.clear()
         self._dwell_reset()
         self.state = CState.IDLE
 
@@ -153,6 +163,9 @@ class CursorMode(Mode):
             if ev == PinchEvent.RELEASE:
                 actions.append(ButtonUp(Button.LEFT))
                 self.state = CState.MOVE
+                self.mapper.offset = (0.0, 0.0)
+                self.mapper.hold()
+                self._aim_history.clear()
         elif st == CState.RIGHT_PINCH:
             actions += self._right_pinch(ctx, r_middle)
         else:  # MOVE, SCROLL, CLUTCH: free states
@@ -171,15 +184,13 @@ class CursorMode(Mode):
         if ev_l == PinchEvent.PRESS:
             self.right.reset()
             self._leave_free_state()
-            self._freeze()
             self.state = CState.LEFT_PINCH
-            return []
+            return self._freeze(ctx.t, 2)
         if ev_r == PinchEvent.PRESS:
             self.left.reset()
             self._leave_free_state()
-            self._freeze()
             self.state = CState.RIGHT_PINCH
-            return []
+            return self._freeze(ctx.t, 3)
 
         if ctx.pose == Pose.FIST and self.s.gestures.clutch_enabled:
             self._leave_free_state()
@@ -199,7 +210,10 @@ class CursorMode(Mode):
 
         self._leave_free_state()
         self.state = CState.MOVE
-        return self._move(ctx) + self._dwell(ctx.t)
+        actions = self._move(ctx)
+        if self.mapper.last_output is not None:
+            self._aim_history.append((ctx.t, self.mapper.last_output, r_index, r_middle))
+        return actions + self._dwell(ctx.t)
 
     # --------------------------------------------------------------- dwell click
     def _dwell_reset(self) -> None:
@@ -254,6 +268,10 @@ class CursorMode(Mode):
             actions: list[Action] = []
             if self._freeze_pos is not None:
                 actions.append(MoveTo(*self._freeze_pos))
+                if self.s.cursor.mapping == "absolute":
+                    # The bent fingertip points elsewhere: carry the drag on from the aim, no jump.
+                    tx, ty = self.mapper.target(*ctx.hand.anchor_norm(self.s.cursor.anchor), ctx.screen)
+                    self.mapper.offset = (self._freeze_pos[0] - tx, self._freeze_pos[1] - ty)
             actions.append(ButtonDown(Button.LEFT))
             return actions
         return []
@@ -279,9 +297,28 @@ class CursorMode(Mode):
         return []
 
     # ------------------------------------------------------------------- helpers
-    def _freeze(self) -> None:
-        self._freeze_pos = self.mapper.last_output
+    def _freeze(self, t: float, ratio_slot: int) -> list[Action]:
+        """Stop the cursor on the point the finger aimed at before it bent down to tap."""
+        self._freeze_pos = self._aim(t, ratio_slot)
         self.mapper.hold()
+        if self._freeze_pos is None:
+            return []
+        self.mapper.set_cursor_position(*self._freeze_pos)
+        return [MoveTo(*self._freeze_pos)]
+
+    def _aim(self, t: float, ratio_slot: int) -> tuple[int, int] | None:
+        """Where the finger pointed before it started bending down to tap.
+
+        Walks back through recent frames while the thumb-to-finger gap keeps getting wider:
+        the frame where the gap stops growing is the moment the bend began.
+        """
+        recent = [h for h in self._aim_history if t - h[0] <= AIM_LOOKBACK_S]
+        if not recent:
+            return self.mapper.last_output
+        i = len(recent) - 1
+        while i > 0 and recent[i - 1][ratio_slot] > recent[i][ratio_slot] + AIM_NOISE:
+            i -= 1
+        return recent[i][1]
 
     def _move(self, ctx: FrameContext) -> list[Action]:
         f = ctx.hand

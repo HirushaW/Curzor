@@ -35,9 +35,9 @@ from curzor.config import GROUP_TITLES, GROUPS, Settings
 CHOICE_LABELS = {
     "absolute": "Absolute (region = screen)",
     "relative": "Relative (like a trackpad)",
-    "index_knuckle": "Index knuckle (recommended)",
+    "index_tip": "Index fingertip (recommended)",
+    "index_knuckle": "Index knuckle (moves least when you tap)",
     "palm_center": "Palm centre",
-    "index_tip": "Index fingertip",
     "any": "Any hand",
     "right": "Right hand",
     "left": "Left hand",

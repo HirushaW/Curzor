@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
 from curzor.config import Settings
 from curzor.hand import HandFeatures
-from curzor.pipeline import FrameReport
+from curzor.pipeline import FrameReport, low_light_hint
 
 # MediaPipe hand skeleton
 CONNECTIONS = [
@@ -23,15 +23,26 @@ class PreviewWindow(QWidget):
 
     def __init__(self, settings: Settings) -> None:
         super().__init__()
-        self.setWindowTitle("Curzor - camera preview")
+        self.setWindowTitle("Curzor - camera view")
         self.settings = settings
+        self.gesture = QLabel("Show your hand to the camera")  # big and plain: what Curzor sees now
+        f = self.gesture.font()
+        f.setPointSizeF(f.pointSizeF() * 1.8)
+        f.setBold(True)
+        self.gesture.setFont(f)
+        self.gesture.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.image = QLabel("Waiting for the camera...")
         self.image.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.image.setMinimumSize(480, 360)
         self.info = QLabel("")
+        self.hint = QLabel("")
+        self.hint.setWordWrap(True)
+        self.hint.setStyleSheet("color: #b45309;")
         layout = QVBoxLayout(self)
+        layout.addWidget(self.gesture)
         layout.addWidget(self.image, 1)
         layout.addWidget(self.info)
+        layout.addWidget(self.hint)
         self.resize(680, 560)
 
     def closeEvent(self, event) -> None:  # noqa: N802
@@ -40,6 +51,13 @@ class PreviewWindow(QWidget):
 
     def show_report(self, r: FrameReport) -> None:
         s = r.status
+        if not s.hand_present:
+            self.gesture.setText("Show your hand to the camera")
+        elif s.gesture == "Click":
+            self.gesture.setText("Tap: the cursor is held still")
+        else:
+            self.gesture.setText(f"{s.mode_title}: {s.gesture}")
+        self.hint.setText(low_light_hint(r.camera_fps))
         self.info.setText(
             f"Mode: {s.mode_title}   Gesture: {s.gesture}   Pose: {s.pose}   Hand: {s.handedness or '-'}   "
             + (f"Helper: {'yes' if s.helper_present else '-'}   " if s.two_hands else "")

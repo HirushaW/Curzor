@@ -19,13 +19,13 @@ class FakeCamera:
         self.seq = 0
         self.closed = False
 
-    def open(self):
+    def open(self, backend="auto"):
         pass
 
     def latest(self, after_seq, timeout=1.0):
         time.sleep(1 / 60)
         self.seq += 1
-        return self.seq, time.monotonic(), np.zeros((480, 640, 3), dtype=np.uint8)
+        return self.seq, time.perf_counter(), np.zeros((480, 640, 3), dtype=np.uint8)
 
     def close(self):
         self.closed = True
@@ -71,7 +71,7 @@ def test_pipeline_reports_camera_error(monkeypatch):
     from curzor.capture import CameraError
 
     class Broken(FakeCamera):
-        def open(self):
+        def open(self, backend="auto"):
             raise CameraError("no camera")
 
     monkeypatch.setattr(pl, "Camera", Broken)
@@ -91,7 +91,7 @@ def test_start_after_timed_out_stop_does_not_revive_old_thread(monkeypatch):
     opened = []
 
     class SlowCamera(FakeCamera):
-        def open(self):
+        def open(self, backend="auto"):
             opened.append(self)
             if len(opened) == 1:
                 release.wait(10)  # a very slow first camera open

@@ -20,7 +20,11 @@ def smoothing_factor(dt: float, cutoff: float) -> float:
 
 
 class OneEuroFilter:
-    def __init__(self, min_cutoff: float = 1.0, beta: float = 0.0, d_cutoff: float = 1.0) -> None:
+    def __init__(self, min_cutoff: float = 1.0, beta: float = 0.0, d_cutoff: float = 1.0,
+                 jitter_speed: float = 0.0) -> None:
+        if jitter_speed < 0:
+            raise ValueError("jitter_speed must be >= 0")
+        self.jitter_speed = float(jitter_speed)
         if min_cutoff <= 0 or d_cutoff <= 0:
             raise ValueError("cutoff frequencies must be positive")
         if beta < 0:
@@ -51,7 +55,9 @@ class OneEuroFilter:
         a_d = smoothing_factor(dt, self.d_cutoff)
         dx = (x - self._x) / dt
         dx_hat = a_d * dx + (1.0 - a_d) * self._dx
-        cutoff = self.min_cutoff + self.beta * abs(dx_hat)
+        # Speeds below jitter_speed are treated as tracking noise, not movement, so a still hand
+        # gets the full min_cutoff smoothing (an extension of the paper's formula; 0 = as published).
+        cutoff = self.min_cutoff + self.beta * max(0.0, abs(dx_hat) - self.jitter_speed)
         a = smoothing_factor(dt, cutoff)
         x_hat = a * x + (1.0 - a) * self._x
         self._x, self._dx, self._t = x_hat, dx_hat, t
@@ -61,9 +67,10 @@ class OneEuroFilter:
 class OneEuroFilter2D:
     """Independent 1€ filters on x and y with shared parameters."""
 
-    def __init__(self, min_cutoff: float = 1.0, beta: float = 0.0, d_cutoff: float = 1.0) -> None:
-        self.fx = OneEuroFilter(min_cutoff, beta, d_cutoff)
-        self.fy = OneEuroFilter(min_cutoff, beta, d_cutoff)
+    def __init__(self, min_cutoff: float = 1.0, beta: float = 0.0, d_cutoff: float = 1.0,
+                 jitter_speed: float = 0.0) -> None:
+        self.fx = OneEuroFilter(min_cutoff, beta, d_cutoff, jitter_speed)
+        self.fy = OneEuroFilter(min_cutoff, beta, d_cutoff, jitter_speed)
 
     def reset(self) -> None:
         self.fx.reset()

@@ -26,7 +26,7 @@ def test_roundtrip(tmp_path):
     s = Settings().with_value("cursor", "gain", 2.5).with_value("camera", "mirror", False)
     save_settings(s, p)
     assert load_settings(p) == s
-    assert json.loads(p.read_text())["schema_version"] == 1
+    assert json.loads(p.read_text())["schema_version"] == 2
 
 
 def test_missing_file_gives_defaults(tmp_path):

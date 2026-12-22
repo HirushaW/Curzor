@@ -1,11 +1,11 @@
 ; Curzor installer (Inno Setup 7.1.x). See docs/INSTALLER.md.
 ;
 ; Build with packaging\build.ps1, which passes the version numbers below, e.g.:
-;   ISCC.exe /DAppVersion=1.0.0 /DVCMajor=14 /DVCMinor=44 /DVCBld=35211 packaging\installer.iss
+;   ISCC.exe /DAppVersion=3.0.0 /DVCMajor=14 /DVCMinor=44 /DVCBld=35211 packaging\installer.iss
 ; Inputs: dist\Curzor\ (PyInstaller one-folder build) and packaging\redist\vc_redist.x64.exe.
 
 #ifndef AppVersion
-  #define AppVersion "1.0.0"
+  #define AppVersion "3.0.0"
 #endif
 #ifndef VCMajor
   #error Pass /DVCMajor, /DVCMinor and /DVCBld (the bundled vc_redist.x64.exe version); build.ps1 does this.
@@ -39,7 +39,7 @@ CloseApplications=yes
 RestartApplications=no
 
 [Tasks]
-Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Shortcuts:"; Flags: unchecked
+Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Shortcuts:"
 Name: "autostart"; Description: "Start Curzor automatically when Windows starts"; GroupDescription: "Startup:"; Flags: unchecked
 
 [Files]

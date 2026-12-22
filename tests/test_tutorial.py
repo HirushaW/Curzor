@@ -100,7 +100,9 @@ def test_dwell_step_needs_a_click_while_dwelling():
 def test_cheat_sheet_lists_what_is_on_and_the_bindings():
     sheet = dict(cheat_sheet(Settings(), default_bindings(), "Default"))
     cursor = dict(sheet["Cursor mode"])
-    assert cursor["Pinch thumb + index"] == "Click (hold to drag)"
+    assert cursor["Tap index fingertip on thumb"] == "Click (hold to drag)"
+    assert cursor["Point and move your hand"] == "Move the cursor (it follows your index fingertip)"
+    assert "Tray menu > Keyboard" in cursor and "Tray menu > Add your own gesture" in cursor
     assert "Fist" in cursor and "Index + middle up, move" in cursor
     assert "Mode menu (helper hand)" not in sheet       # off by default
     assert "Keyboard mode" in sheet and "Draw mode" in sheet
@@ -114,7 +116,7 @@ def test_cheat_sheet_follows_settings():
          .with_value("tracking", "two_hands", True).with_value("gestures", "mode_menu", True))
     sheet = dict(cheat_sheet(s, default_bindings(), "Default"))
     cursor = dict(sheet["Cursor mode"])
-    assert cursor["Pinch thumb + index"] == "Click"
+    assert cursor["Tap index fingertip on thumb"] == "Click"
     assert "Hold the cursor still" in cursor
     assert "Mode menu (helper hand)" in sheet
 

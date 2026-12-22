@@ -17,7 +17,8 @@ class PinchEvent(str, Enum):
 
 
 class PinchDetector:
-    def __init__(self, close: float, open_: float, confirm_frames: int = 2) -> None:
+    def __init__(self, close: float, open_: float, confirm_frames: int = 2,
+                 instant_below: float | None = None) -> None:
         if not open_ > close:
             raise ValueError("open threshold must be greater than close threshold")
         if confirm_frames < 1:
@@ -25,6 +26,8 @@ class PinchDetector:
         self.close = close
         self.open = open_
         self.confirm_frames = confirm_frames
+        # A firm touch (ratio below this) presses at once: a quick tap can last a single frame.
+        self.instant_below = instant_below
         self.reset()
 
     def reset(self) -> None:
@@ -41,7 +44,8 @@ class PinchDetector:
         if not self.pressed:
             if ratio is not None and allow_press and ratio < self.close:
                 self._count += 1
-                if self._count >= self.confirm_frames:
+                firm = self.instant_below is not None and ratio < self.instant_below
+                if self._count >= self.confirm_frames or firm:
                     self.pressed, self.press_time, self._count = True, t, 0
                     return PinchEvent.PRESS
             else:

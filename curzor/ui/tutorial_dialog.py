@@ -70,6 +70,6 @@ class TutorialDialog(QDialog):
 
     def add_report(self, r: FrameReport, now: float | None = None) -> None:
         before = self.tutorial.index
-        self.tutorial.feed(r.status, time.monotonic() if now is None else now)
+        self.tutorial.feed(r.status, time.perf_counter() if now is None else now)
         if self.tutorial.index != before:
             self._render()
